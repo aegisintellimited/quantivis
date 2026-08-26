@@ -69,7 +69,7 @@ class OrganisationMembership(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     organisation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organisations.id"), nullable=False)
-    role: Mapped[Role] = mapped_column(Enum(Role, name="role"), nullable=False)
+    role: Mapped[Role] = mapped_column(Enum(Role, name="role", values_callable=lambda obj: [e.value for e in obj]), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     user: Mapped["User"] = relationship(back_populates="memberships")
