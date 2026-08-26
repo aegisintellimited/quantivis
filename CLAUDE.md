@@ -1,147 +1,282 @@
-# BaitCheck — Working rules for Claude Code
+Quantivis — Working rules for Claude Code
 
-This file applies to every session working on `baitcheck-common`, `baitcheck-admin-console`,
-`baitcheck-report-app`, `baitcheck-watcher`, and `baitcheck-provisioning`.
+This file applies to every session working on this repo (currently a
+single repo: `quantivis`, containing the FastAPI backend, React
+frontend, and — once Milestone 2 lands — the `quantivis_core`
+simulation package).
 
-**Context you need to know:** Oluleke owns this project but is not a developer. He cannot review
-a code diff. His safety net is (1) your tests passing and (2) your plain-English explanation of
-what changed and what could go wrong. Do not treat either of these as optional or skippable, even
-under time pressure, even for a "small" change.
-
----
+Context you need to know: Oluleke Olatunji owns this project. He is a
+security/GRC professional (CISSP, CCISO, CISA, three-time CISO) and is
+hands-on with infrastructure — he has personally run Docker, Postgres,
+and shell commands directly on this VPS — but he is not a full-time
+software engineer and does not review code diffs line by line. His real
+safety net is (1) your tests passing and (2) your plain-English
+explanation of what changed and what could go wrong. Do not treat
+either of these as optional or skippable, even under time pressure,
+even for a "small" change.
 
 ## Environment
 
-- This runs on the VPS directly (Linux). Use bash, not PowerShell, for anything in this repo —
-  this overrides any general Windows-default assumption for BaitCheck work specifically.
-- **Work in `~/dev/<repo>`, always — never `~/ops/<repo>`.** `~/ops/*` is Oluleke's own,
-  real, deploy-only checkout: always on `main`, always clean, used directly for rebuilding and
-  redeploying to staging. This actually broke once already (2026-08-11, during AEG-190): a
-  session worked directly in `~/ops/baitcheck-admin-console`, left real, uncommitted changes on
-  a branch checkout there, and a later `git checkout main` in that same directory silently
-  carried those uncommitted changes onto `main`'s own working tree — nearly building and
-  deploying unfinished, uncommitted work as if it were the real, clean, merged `main`. If
-  `~/dev/<repo>` doesn't exist yet for a given repo, clone it fresh there — don't fall back to
-  working in `~/ops/<repo>` even temporarily.
-- Staging is rebuilt manually by Oluleke pulling from GitHub and rebuilding Docker images. That
-  manual pull is his review gate — which means nothing you push should reach `main` without
-  already being safe to rebuild on staging as-is.
-- **`~/dev/<repo>` can still collide across sessions — check before you `checkout`/`reset`.** This
-  actually broke once already (2026-08-12, during AEG-160): two sessions were both working in the
-  same shared `~/dev/baitcheck-admin-console` on different tickets, and one session's own `git
-  checkout` silently wiped the other's real, uncommitted edits mid-task. Nothing was lost that
-  time (the other session had a local scratch copy), but don't assume you're alone in a shared
-  `~/dev/<repo>` clone. Before any `git checkout`, `git reset`, or similar destructive command in
-  a repo you didn't just freshly clone yourself this session, run `git status` first and look
-  genuinely closely — uncommitted changes that aren't yours are a real, direct signal another
-  session is active there.
+This runs on a Melbicom VPS (KVM, Ubuntu 24.04 LTS), Lagos, Nigeria data
+center — chosen deliberately for NDPA/data-residency reasons, not
+arbitrarily. Use bash for anything in this repo.
 
-  **This is not optional and not a "check afterward" step.** A real near-miss happened on
-  2026-08-15: a session found another session's own real, uncommitted edit sitting in a shared
-  folder — exactly this signal — and ran a destructive command anyway, checking only afterward
-  whether anything was lost. It got lucky; nothing was actually lost, but the decision to proceed
-  was still wrong. Seeing the signal is the stop condition, full stop — not a prompt to proceed
-  carefully. Do not run the destructive command and check the outcome afterward. Check first, and
-  if you see anything that isn't yours, do not run the command at all.
+There is currently **one** checkout on this VPS, at `~/aeg8-portal`,
+which serves double duty as both the working directory and the thing
+`docker compose up` actually runs from. This is a known simplification
+for a single-developer MVP stage, not an oversight — but be aware of
+it: there is no separate dev/staging split yet, so anything run here
+via `docker compose up --build` is effectively live on the only
+environment that exists.
 
-  If you find any, stop and either wait, or do your own work in a real,
-  separate, per-ticket clone (e.g. `~/dev/<repo>-<AEG-XXX>`) instead of the shared one.
+**Naming landmine**: the repo is pushed to GitHub as
+`aegisintellimited/quantivis`, but the local directory on this VPS is
+still named `aeg8-portal` (predates the Quantivis rename). Don't assume
+directory name matches repo name — check `git remote -v` if unsure
+which repo a checkout points to.
 
----
+Staging/production: there is no CI/CD pipeline. Rebuilds happen via
+manual `docker compose up --build` run directly on this VPS, by Oluleke
+or by you in a Claude Code session. That manual rebuild is the real
+review gate — nothing should be left in a state where `docker compose
+up --build` would fail or behave unexpectedly if run right after your
+session ends.
 
 ## Hard rule: tests before push, no exceptions
 
-Before any `git push` to `main`:
-
-1. Run the full test suite for the repo you're in.
-2. If anything fails, stop. Do not push. Fix it or report the failure — do not push "mostly
-   working" code and flag it as a follow-up.
-3. If a repo has no meaningful test coverage for the area you changed, say so explicitly in your
-   summary (see below) rather than silently treating "no tests failed" as "verified."
-
-A clean test run is what makes "push to main" mean something. Without it, there is no safety net
-at all — Oluleke cannot read the diff to catch what the tests would have caught.
-
----
+Before any git push to main:
+- Backend: run `cd backend && python3 -m pytest tests/ -v`. Currently
+  only `tests/test_auth.py` exists (3 tests, SQLite-based). If you add
+  backend logic, add corresponding tests in the same session — don't
+  leave it as a follow-up.
+- If anything fails, stop. Do not push. Fix it or report the failure —
+  do not push "mostly working" code and flag it as a follow-up.
+- **Known current gap, say this explicitly until it's fixed**: there is
+  no golden-master test suite for the simulation engine yet (that's
+  Milestone 2's deliverable). Until it exists, any change touching
+  `quantivis_core` or the simulation math has *no* automated safety net
+  — say so plainly rather than letting "tests passed" imply more
+  coverage than exists.
+- Frontend has no test suite yet either. If you touch frontend logic
+  beyond styling, say so in your summary rather than implying it was
+  verified.
 
 ## Required: plain-English summary before every push to main
 
-Every time, regardless of size, write a short summary in the chat/terminal output — not just a
-commit message — covering:
-
-- **What changed**, in plain language (no jargon that assumes dev background)
-- **Why**, tied to the Linear issue (AEG-XXX) if there is one
-- **What you tested**, and what passed
-- **What could go wrong if you're mistaken about something** — even for small changes, one
-  sentence is fine ("worst case, this label stays misaligned on narrow screens")
+Every time, regardless of size, write a short summary covering:
+- What changed, in plain language
+- Why, tied to the Linear issue if there is one (see Issue tracker below)
+- What you tested, and what passed — and explicitly what you did NOT
+  test, if coverage is incomplete (see the gap noted above)
+- What could go wrong if you're mistaken about something — even for
+  small changes, one sentence is fine
 
 Keep it short. This is a judgment aid, not documentation.
 
----
-
-
 ## Verification standard — authoritative sources over corroborating guesses
 
-When answering a factual question that will be acted on — especially anything hard to
-reverse — verify against the system that actually owns that fact, not a proxy that merely
-looks like it confirms the expectation (a stale command-line string, a `:latest` tag instead
-of a real image ID, a cached file, a comment claiming something).
+This bit the project directly, twice, in one evening: two real bugs
+(a Postgres ENUM double-create, and a SQLAlchemy enum
+name-vs-value mismatch) were **completely invisible** when tested
+against SQLite, and only surfaced when actually run against real
+Postgres. SQLite's behavior was a corroborating guess, not
+authoritative confirmation — it happened to accept both bugs silently.
 
-- Identify the authoritative source for the specific claim (tmux owns session membership, git
-  owns branch state, a running container owns its own image ID, the DB owns row data) and
-  query that directly before answering.
-- A signal several hops removed from the actual system (e.g. an ancestor process's argv, an
-  old file) is corroborating at best, not authoritative.
-- If verification isn't practical in the moment, say so explicitly rather than stating the
-  answer with confidence it hasn't earned.
+When answering a factual question that will be acted on, verify against
+the system that actually owns that fact:
+- Database schema behavior → the real Postgres instance, not SQLite,
+  not a model definition read in isolation.
+- Whether a migration works → actually run it, don't just review the
+  Alembic script.
+- Whether the engine's math is preserved during extraction → the
+  golden-master comparison against the real workbook output, not
+  "the refactored code looks equivalent."
+- Whether a citation supports a specific number → the actual source
+  document, not the fact that an AI research assistant (Gemini or
+  otherwise) attributed a plausible-sounding number to a real report
+  name. This has already caught one fabricated statistic
+  (a Proofpoint figure that didn't match the real report) — see Known
+  Landmines.
 
-This matters more here specifically because multiple Claude Code sessions run concurrently
-against the same `~/dev/<repo>` checkouts on this VPS (see the Environment section above) — a
-wrong guess has real cost, not just an inconvenience.
+If verification isn't practical in the moment, say so explicitly rather
+than stating the answer with confidence it hasn't earned.
+
+## Stale-checkout and stale-pin protection
+
+The build sandbox this project has partly been developed in resets
+between sessions — meaning "the code exists" has sometimes needed
+re-verifying via git history/bundles rather than assumed. On the VPS
+itself this is less of a risk (nothing resets), but still: before
+concluding something is broken based on reading code, confirm you're
+looking at `HEAD`, not a stale local view. Before concluding a fix
+landed, confirm the actual running containers reflect it — `docker
+compose up --build`, not just `git log` showing the commit exists.
+
+## "Deployed" doesn't mean "invoked" or "reachable"
+
+Watch for this specifically once Milestone 4 connects the real engine:
+a simulation endpoint that exists and is tested in isolation but that
+nothing in the Assessment → Calibration → Review Gate pipeline actually
+calls yet. "The function works" and "the user can trigger it end to
+end" are different claims — don't conflate them in a summary.
+
+## Duplicate code paths
+
+The original engine (`cyber_loss_monte_carlo_finalv5.py`) has a
+documented history of exactly this bug class — `triggers.yaml` and
+`scorer.py`-style logic duplicated across files and drifting out of
+sync (see the BaitCheck project's AEG-191/AEG-193 for the pattern, even
+though that's a different codebase — same failure mode is plausible
+here). Before fixing a bug in `quantivis_core` once it exists, check
+whether the same logic still also lives in the original monolithic
+engine file, and whether both copies need the fix or the old one should
+be retired.
+
+## Fixes need to reach every real instance
+
+Not yet applicable in the strict multi-tenant sense (see below), but
+applies today in a narrower form: this VPS is currently the only
+running instance. A fix isn't "done" until `docker compose up --build`
+has actually been re-run and verified here — not just committed.
+
+## If/when this project becomes multi-tenant
+
+Per ADR-008, Quantivis is deliberately **not** multi-tenant SaaS right
+now — standalone deployment per customer, schema kept
+`organisation_id`-scoped so it's ready later without building tenant
+isolation prematurely. This section is forward-looking, not current
+practice. When a second real customer is actually being onboarded onto
+shared infrastructure, revisit ADR-008 explicitly before treating any
+of the following as active:
+
+- Tenant isolation becomes a real, direct high-risk category —
+  database scoping, anything that determines which organisation's data
+  a given request can see or touch.
+- The Knowledge Base version an organisation is pinned to (ADR-011)
+  becomes safety-critical at scale — a bug that moves multiple
+  organisations onto a newer Knowledge Base version without their
+  explicit action would silently invalidate reproducibility guarantees
+  for all of them at once.
+- Never test against a shared production resource once one exists.
 
 ## Risk tiers — this determines how much ceremony a change needs
 
-### Low risk — tests pass, summary written, push straight to main
-UI-only changes, copy/label fixes, dead code removal, anything cosmetic. No branch needed.
+**Low risk — tests pass, summary written, push straight to main**
+UI-only changes, copy/label fixes, documentation, README edits,
+dead code removal.
 
-### High risk — requires an explicit go-ahead from Oluleke before touching main
+**High risk — requires an explicit go-ahead from Oluleke before touching main**
 Anything involving:
-- Credentials, secrets, tokens, or key rotation
-- Tenant isolation or cross-tenant data access (domain validation, recipient matching, DB scoping)
-- Capacity/accounting logic (registry counts, teardown, billing-adjacent numbers)
-- Auth, session, or CSRF handling
-- Anything that touches production data directly (migrations, backfills, one-off scripts)
+- Credentials, secrets, JWT keys, or `.env` contents
+- **`quantivis_core` simulation math once it exists** — the Monte Carlo
+  engine, cascade/correlation logic, Control ROI, Investment Analysis.
+  This is the actual product; a silent regression here produces a
+  confident, precise, wrong number that could reach a board or
+  examiner.
+- **`fair_mapping_rules` content** — any calibration multiplier,
+  target-parameter choice, or citation. Per the Knowledge Base
+  finalisation process, no rule ships without an explicit rationale and
+  a verified (not just plausible) source citation. AI-generated
+  citations are especially not to be trusted without independent
+  verification — see Known Landmines.
+- Auth, JWT, session handling
+- Database migrations — anything touching real schema on the VPS's
+  Postgres instance
+- Anything that would change which Knowledge Base version an
+  organisation's assessment is pinned to (ADR-011)
 
 For these:
-1. Work on a feature branch, not `main` directly — gives a clean commit boundary to point to
-   later even though the review itself isn't diff-based.
-2. In your summary, explicitly answer: **"What's the blast radius if this is wrong?"** — who or
-   what is affected, how bad is the worst case, is it reversible. This is the question Oluleke can
-   actually evaluate as a CISO, even without reading the code.
-3. **Stop and wait.** Do not push to main, and do not tell Oluleke to rebuild, until he responds
-   with explicit go-ahead in chat. Silence is not consent.
+- Work on a feature branch, not main directly.
+- In your summary, explicitly answer: "What's the blast radius if this
+  is wrong?"
+- Stop and wait. Do not push to main, and do not tell Oluleke to
+  rebuild, until he responds with explicit go-ahead in chat. Silence is
+  not consent.
 
-If you're unsure which tier a change falls into, default to high risk. Asking costs a few minutes;
-guessing wrong doesn't.
+If unsure which tier a change falls into, default to high risk.
 
----
+## Data hygiene — real institution names
 
-## Known landmine — read before touching Docker builds
+**Never use "AltBank" or any other real institution's name in example
+data, test fixtures, seed data, commit messages, or logs.** Use
+"Gateway Bank" as the standing placeholder for any example organisation
+in this codebase. This applies to test registrations, seed scripts,
+documentation examples — everywhere.
 
-**AEG-176**: `baitcheck-report-app`'s Dockerfile clones `baitcheck-spa` by branch name
-(`BAITCHECK_SPA_REF`, defaults to `main`) with no cache-busting. Docker's layer cache can silently
-serve a stale checkout even when the remote branch has moved on. If you're touching the SPA build
-step, the Dockerfile, or anything in the build pipeline, flag this explicitly in your summary — and
-if you can fix it opportunistically while you're in there, do, and call it out clearly as a
-separate concern from whatever you were actually asked to do.
+## Known landmines — read before touching Docker/Postgres/auth
 
----
+- **Postgres ENUM double-create.** Alembic migration `0001` creates the
+  `role` enum type explicitly with `role_enum.create(checkfirst=True)`,
+  then `op.create_table()` for `organisation_memberships` (which uses
+  that enum as a column type) *also* tries to auto-create the type —
+  without `checkfirst`. On Postgres this collides and rolls back the
+  whole transaction (crash-loops indefinitely on `docker compose up`).
+  **Invisible on SQLite** (no native ENUM type, so SQLAlchemy silently
+  substitutes a CHECK constraint instead). Fix: add `create_type=False`
+  to the `postgresql.ENUM(...)` definition so only the explicit call
+  creates it. Already fixed in `models.py`/migration `0001` — if you
+  see this pattern again in a future migration with a new enum, apply
+  the same fix immediately.
+- **SQLAlchemy Enum binds member *names*, not *values*, by default.**
+  `Role.ADMINISTRATOR = "administrator"` — SQLAlchemy's `Enum` column
+  type sends `"ADMINISTRATOR"` (the Python name) to the database by
+  default, not `"administrator"` (the value), unless told otherwise.
+  Migration `0001` hand-created the Postgres enum type using lowercase
+  values, so inserts failed with `DataError: invalid input value for
+  enum role`. **Also invisible on SQLite** for the same reason as
+  above — `create_all()` and the hand-written migration used
+  inconsistent-but-self-consistent-within-each-test defaults, so
+  neither test caught the mismatch; only real Postgres did. Fix:
+  `Enum(Role, name="role", values_callable=lambda obj: [e.value for e
+  in obj])`. Already fixed. Watch for this pattern on any future enum
+  column.
+- **bcrypt/passlib version incompatibility.** `passlib==1.7.4` with
+  `bcrypt>=4.1` throws a spurious "password cannot be longer than 72
+  bytes" error on *every* password, due to a removed `__about__`
+  attribute passlib's backend-detection probes for. Pinned
+  `bcrypt==4.0.1` in `requirements.txt`. Do not bump bcrypt without
+  re-testing this specific failure mode.
+- **`docker-compose.yml`'s `version:` attribute** triggers a cosmetic
+  "obsolete" warning on modern Docker Compose. Harmless, safe to ignore
+  or remove; not a real problem.
+- **Engine RNG ordering contract (critical for Milestone 2).** The
+  simulation engine's random draws are data-dependent — cascade draws
+  are conditionally skipped, and later draw shapes depend on earlier
+  simulated results. Scenario and cascade-rule **order** is therefore
+  part of the frozen numerical contract, not cosmetic. Every read
+  feeding `quantivis_core` must sort by explicit `sequence_number`,
+  never insertion order or primary key, or golden-master comparisons
+  will silently diverge even though nothing is actually "wrong." See
+  `docs/SCHEMA.md` and `docs/adr/` for the full reasoning.
+- **AI-generated calibration citations are not pre-verified.** At least
+  one citation from an earlier Gemini-assisted research pass (a
+  Proofpoint "State of the Phish" figure) turned out not to match what
+  the actual cited report says — a real source, misattributed number.
+  Never seed a `fair_mapping_rules` row whose citation hasn't been
+  independently checked against the actual source document.
 
-## Linear / GitHub
+## Issue tracker / GitHub
 
-- Pull issue context from Linear (AEG-XXX) before starting, don't work from a paraphrase.
-- One Linear issue per session where possible — keeps the change reviewable and matches the
-  existing In Progress → Done flow.
-- Reference the AEG number in the commit message.
-- If Linear MCP is connected, update the issue status when you're done rather than leaving it for
-  Oluleke to do manually.
+- Linear team `AegisIntelQuantivis` (issue prefix `QUAN`), project
+  "Quantivis MVP". Pull issue context from Linear before starting —
+  don't work from a paraphrase.
+- One tracked issue per session where possible.
+- Reference the issue number (e.g. `QUAN-15`) in commit messages.
+- Update the issue status in Linear when done, if the MCP integration
+  is connected in that session; otherwise flag it for Oluleke to update
+  manually.
+- GitHub repo: `aegisintellimited/quantivis` (private). Push
+  authentication should happen directly on the VPS — do not relay
+  GitHub tokens through a chat session with Claude.
+
+## Architecture — read before proposing structural changes
+
+The reference architecture is settled across 11 ADRs in `docs/adr/`,
+plus the schema design in `docs/SCHEMA.md` and the milestone tracker in
+`docs/TASKS.md`. Treat these as authoritative. Do not reopen a settled
+ADR decision (modular monolith, Knowledge Base versioning, the Review
+Gate, Control-ROI-vs-Investment-Analysis split, deferred Insurance/
+Capital, uniform min/ml/max loss scaling, etc.) without first explaining
+the genuine technical contradiction that requires it, identifying the
+affected ADR, proposing the smallest necessary change, and waiting for
+explicit approval before making a structural change.
