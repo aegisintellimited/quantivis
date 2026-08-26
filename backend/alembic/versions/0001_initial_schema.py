@@ -39,7 +39,7 @@ def upgrade() -> None:
     op.create_index("ix_users_email", "users", ["email"], unique=True)
 
     role_enum = postgresql.ENUM(
-        "executive", "ciso", "risk_analyst", "administrator", name="role"
+        "executive", "ciso", "risk_analyst", "administrator", name="role", create_type=False
     )
     role_enum.create(op.get_bind(), checkfirst=True)
 
