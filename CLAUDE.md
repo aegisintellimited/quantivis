@@ -195,6 +195,44 @@ For these:
 
 If unsure which tier a change falls into, default to high risk.
 
+## Plan before starting — for major or high-risk work specifically
+
+The Risk Tiers section above governs what happens before a push to
+main. This section governs something earlier: before you *start*
+writing any implementation code for major or high-risk work, produce a
+short written plan and get explicit go-ahead — not just before merging
+it.
+
+This applies to:
+- Anything in the existing High Risk category (quantivis_core math,
+  fair_mapping_rules content, auth/JWT, database migrations, anything
+  affecting a Knowledge Base version pin)
+- The first real work on a new milestone (e.g. the actual extraction
+  work for M2, not the inspection/audit that precedes it)
+- Anything that establishes a pattern later code will follow — the
+  shape of a new typed model, a new module boundary, a new testing
+  approach — since a wrong early choice here is expensive to unwind
+  once other code depends on it
+- New infrastructure of any kind (CI, deployment changes, new services)
+
+It does NOT apply to: bug fixes with an already-clear fix (like
+QUAN-30), low-risk changes, or continuing an already-approved plan.
+
+The plan itself should be short — a few sentences per point, not a
+document — and cover:
+- What will actually be touched (which files/functions/tables)
+- The approach or design choice being made, and why, especially where
+  more than one reasonable approach exists
+- What's explicitly NOT being done as part of this (scope boundary)
+- How it'll be verified (tests, manual checks, against what baseline)
+- Blast radius if the approach turns out to be wrong — same format as
+  the existing high-risk blast-radius answer
+
+Wait for explicit go-ahead on the plan before writing implementation
+code. A plan that gets silently proceeded past isn't a gate, it's a
+formality — treat "produce the plan" and "wait for approval" as two
+separate steps, not one.
+
 ## Data hygiene — real institution names
 
 **Never reference any real financial institution by name in example
