@@ -441,7 +441,7 @@ def read_defence_failures(wb, scenario_names):
         affected = ws.cell(row=row, column=3).value
         base_prob = ws.cell(row=row, column=4).value
         uplift = ws.cell(row=row, column=5).value
-        if affected in scenario_names and base_prob is not None and uplift is not None:
+        if (affected == "ALL" or affected in scenario_names) and base_prob is not None and uplift is not None:
             failures.append(dict(
                 name=failure_name,
                 affected=affected,
@@ -708,12 +708,23 @@ def run_simulation(scenarios, fx_min, fx_ml, fx_max, base_fx, n_trials, seed,
             occurs = rng.random(n_trials) < prob
             affected = failure["affected"]
             uplift = failure["uplift"]
-            for idx, s in enumerate(scenarios):
-                if s["name"] == affected:
+            if affected == "ALL":
+                # Matches Control.applies_to's "ALL" convention: a systemic
+                # defence failure (e.g. SOC Alert Fatigue) affects every
+                # scenario, not just one named row. The same occurs draw is
+                # applied uniformly, since this is one failure event per
+                # trial, not an independent coin-flip per scenario.
+                for idx in range(len(scenarios)):
                     if idx not in failure_effects:
                         failure_effects[idx] = np.zeros(n_trials)
                     failure_effects[idx] += np.where(occurs, uplift, 0.0)
-                    break
+            else:
+                for idx, s in enumerate(scenarios):
+                    if s["name"] == affected:
+                        if idx not in failure_effects:
+                            failure_effects[idx] = np.zeros(n_trials)
+                        failure_effects[idx] += np.where(occurs, uplift, 0.0)
+                        break
 
     per_scenario_losses = {}
     per_scenario_secondary = {}
