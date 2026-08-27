@@ -18,6 +18,7 @@ import pathlib
 import numpy as np
 import pytest
 
+from quantivis_core.near_miss import apply_near_miss_adjustment
 from quantivis_core.simulation import run_simulation
 from quantivis_core.tests._legacy_engine import find_workbook_path, load_legacy_engine
 from quantivis_core.types import BusinessInterruption, CascadeRule, DefenceFailure, Scenario
@@ -47,7 +48,6 @@ def _build_typed_inputs(legacy, wb):
             s["smax"] = float(s["smax"]) * scale_multiplier
 
     near_miss_counts = legacy.read_near_misses(wb)
-    scenarios, _ = legacy.apply_near_miss_adjustment(scenarios, near_miss_counts)
 
     scenario_names = [s["name"] for s in scenarios]
     correlation_matrix = legacy.read_correlation_matrix(wb, scenario_names)
@@ -78,6 +78,12 @@ def _build_typed_inputs(legacy, wb):
         )
         for s in scenarios
     ]
+
+    # near_miss_counts is keyed by scenario name in the raw workbook data;
+    # code == name for every Scenario built here (see types.py's note on
+    # cross-references), so the same dict works directly as the code-keyed
+    # input quantivis_core.near_miss expects.
+    typed_scenarios, near_miss_changes = apply_near_miss_adjustment(typed_scenarios, near_miss_counts)
 
     typed_cascade_rules = [
         CascadeRule(trigger_code=r["trigger"], affected_code=r["affected"], uplift=r["uplift"], sequence_number=i)
@@ -117,6 +123,7 @@ def _build_typed_inputs(legacy, wb):
         cascade_rules=typed_cascade_rules,
         defence_failures=typed_defence_failures,
         business_interruption=typed_bi,
+        near_miss_changes=near_miss_changes,
     )
 
 
@@ -133,6 +140,13 @@ def test_run_simulation_matches_golden_master_v4_every_array():
     wb = load_workbook(workbook_path, data_only=True)
 
     inputs = _build_typed_inputs(legacy, wb)
+
+    # The real workbook's near-miss counts never reach the threshold (max
+    # count is 1, threshold is 3) — this comparison exercises the
+    # "no adjustment applied" path only. The threshold-crossing logic
+    # itself is verified by quantivis_core/tests/test_near_miss.py's
+    # synthetic cases, not by this fixture.
+    assert inputs["near_miss_changes"] == []
 
     result = run_simulation(
         inputs["scenarios"],
