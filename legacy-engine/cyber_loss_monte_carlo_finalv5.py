@@ -266,7 +266,7 @@ def read_scale_factors(wb):
     weighted_sum = 0.0
     factor_count = 0
 
-    row = 7
+    row = 5
     while ws.cell(row=row, column=2).value not in (None, ""):
         rating = ws.cell(row=row, column=4).value
         weight = ws.cell(row=row, column=6).value
