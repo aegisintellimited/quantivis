@@ -12,8 +12,8 @@ magnitude).
   knowledge, true across any bank.
 - **Calibration Engine** holds the *magnitude* actually used for a given
   organisation's simulation — accepted from the library default, or
-  overridden. This is the per-organisation number (e.g. AltBank's
-  confirmed 0.4 uplift), not shared across organisations.
+  overridden. This is the per-organisation number (e.g. a specific
+  organisation's confirmed 0.4 uplift), not shared across organisations.
 
 Reason: Collapsing structure and magnitude into one shared value would
 mean every organisation inherits one organisation's specific calibration

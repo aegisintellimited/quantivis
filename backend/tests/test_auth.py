@@ -41,7 +41,7 @@ def test_register_login_and_me(client):
         "email": "oluleke@example.com",
         "password": "correct-horse-battery-staple",
         "full_name": "Oluleke Olatunji",
-        "organisation_name": "AltBank",
+        "organisation_name": "Gateway Bank",
     }
     r = client.post("/api/auth/register", json=register_payload)
     assert r.status_code == 201
@@ -60,7 +60,7 @@ def test_register_login_and_me(client):
     body = r.json()
     assert body["user"]["email"] == register_payload["email"]
     assert body["memberships"][0]["role"] == "administrator"
-    assert body["memberships"][0]["organisation"]["name"] == "AltBank"
+    assert body["memberships"][0]["organisation"]["name"] == "Gateway Bank"
 
 
 def test_duplicate_registration_rejected(client):

@@ -56,7 +56,7 @@ export function RegisterPage() {
             value={organisationName}
             onChange={(e) => setOrganisationName(e.target.value)}
             className="mb-4 w-full rounded-lg border border-white/10 bg-surface-raised px-3 py-2 text-sm text-white"
-            placeholder="AltBank"
+            placeholder="Gateway Bank"
           />
 
           <label className="mb-1 block text-xs font-medium text-slate-400">Full name</label>

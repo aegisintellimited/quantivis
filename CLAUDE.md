@@ -197,7 +197,7 @@ If unsure which tier a change falls into, default to high risk.
 
 ## Data hygiene — real institution names
 
-**Never use "AltBank" or any other real institution's name in example
+**Never reference any real financial institution by name in example
 data, test fixtures, seed data, commit messages, or logs.** Use
 "Gateway Bank" as the standing placeholder for any example organisation
 in this codebase. This applies to test registrations, seed scripts,

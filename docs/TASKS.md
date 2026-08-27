@@ -74,7 +74,7 @@ multi-person coordination.
 - [ ] Generate SQLAlchemy models from `docs/SCHEMA.md` (post open-questions)
 - [ ] Alembic migration for the new tables
 - [ ] Seed Knowledge Base v1.0:
-  - [ ] 8 confirmed AltBank scenarios as `risk_models` (sequence_number
+  - [ ] 8 confirmed reference scenarios as `risk_models` (sequence_number
         preserved from workbook row order)
   - [ ] Cascade rule defaults (structure + industry-typical ranges)
   - [ ] Correlation defaults (structure + industry-typical ranges)
