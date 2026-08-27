@@ -6,6 +6,36 @@ version incorporates: Part A's independent-derivation comparison, Part
 B's 7 additional controls, and every correction from the
 citation-verification pass.
 
+## Terminology: "Residual Exposure Fraction"
+
+Every "Multiplier" value in the tables below is a **Residual Exposure
+Fraction**: for one FAIR parameter, on one scenario, the fraction of
+that parameter's reference/baseline value that remains after applying
+the organisation's control environment. `1.00` = the parameter is left
+at its reference value (no adjustment). A lower value means the
+organisation's controls have reduced that parameter relative to the
+reference.
+
+**This is not the same kind of number for every parameter, and the
+difference matters:**
+
+- For **Vulnerability**, which FAIR itself defines as a 0–1 probability,
+  a Residual Exposure Fraction of `0.25` genuinely does mean "25% —
+  a real probability, post-adjustment" — because Vulnerability was
+  already a probability before any adjustment.
+- For **TEF** (a frequency, events/year) and **Loss Magnitude** (a
+  currency amount), a Residual Exposure Fraction of `0.25` does **not**
+  mean "25% probability" or "25% chance" of anything. It means "the
+  calibrated value is 25% of the reference value for that parameter" —
+  e.g. a reference TEF of 2/year becomes a calibrated TEF of 0.5/year.
+
+Wherever this terminology or these figures appear in user-facing copy
+(Review Gate, Assessment UI, reports) — not just in this internal
+document — this distinction must be stated explicitly per parameter,
+not left implicit. Presenting a Loss-Magnitude or TEF fraction as if it
+were a probability, or an unqualified "risk score," is a real drift risk
+this note exists to prevent.
+
 ## Corrections applied in this version
 
 1. **MFA-basic: adopted 0.25** (was 0.55 in v1). Gemini's independently-
