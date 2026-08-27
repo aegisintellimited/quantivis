@@ -51,6 +51,26 @@ class RiskModel(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
 
+    # "Reference Model v1" baseline FAIR parameters (QUAN-13 design
+    # investigation, Section E). Quantivis's own internally-authored
+    # starting assumption, sourced from one validated historical
+    # calibration exercise -- not an industry benchmark, not empirically
+    # validated across multiple organisations. To be replaced or
+    # supplemented as real evidence accumulates. Nullable: populated by a
+    # separate seed-script step (QUAN-13), not this migration.
+    baseline_tef_min: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_tef_ml: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_tef_max: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_vulnerability: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_primary_loss_min: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_primary_loss_ml: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_primary_loss_max: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_fx_share: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_secondary_probability: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_secondary_loss_min: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_secondary_loss_ml: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_secondary_loss_max: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+
 
 class Control(Base):
     __tablename__ = "controls"
