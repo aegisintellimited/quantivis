@@ -8,7 +8,7 @@ never moves off it automatically (ADR-011).
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -115,6 +115,54 @@ class FairMappingRule(Base):
     adjustment_value: Mapped[float] = mapped_column(Numeric, nullable=False)
     rationale: Mapped[str] = mapped_column(Text, nullable=False)
     source_citation: Mapped[str] = mapped_column(String(500), nullable=False)
+
+    # Basis for the APPLICABILITY decision (which scenarios this rule
+    # targets), not the adjustment_value -- "cited_research" |
+    # "modelling_judgment". Every adjustment_value on this table remains
+    # citation-backed regardless of this column's value; this only
+    # records whether the scenario scope itself traces to text already
+    # in fair_mapping_rules_final_v2.md or was decided separately by
+    # Oluleke (2026-08-27) because the source document only described a
+    # general capability. Plain string, not a Postgres ENUM, matching
+    # maturity_level/target_parameter/adjustment_type on this same
+    # table. See docs/fair_mapping_rules_final_v2.md's "Applicability
+    # legend" section.
+    basis: Mapped[str] = mapped_column(String(30), nullable=False)
+
+
+class FairMappingRuleApplicability(Base):
+    """
+    Join table (QUAN-13): which risk_models a fair_mapping_rules row
+    applies to. Genuinely many-to-many -- e.g. ransomware has 9
+    applicable controls, EDR alone applies to all 8 scenarios -- hence
+    a join table rather than a denormalized scenario column.
+
+    No knowledge_base_version_id here: both FKs already resolve to a KB
+    version through their own tables. Consistency between the two
+    (fair_mapping_rule.knowledge_base_version_id ==
+    risk_model.knowledge_base_version_id) is enforced at
+    seed/verification-script level, not a database constraint --
+    matching existing precedent (CascadeRuleDefault's trigger/affected
+    risk-model FKs aren't cross-checked against KB version either).
+
+    Created empty by migration 0004; populated separately (QUAN-13
+    Phase 3).
+    """
+    __tablename__ = "fair_mapping_rule_applicability"
+    __table_args__ = (
+        UniqueConstraint(
+            "fair_mapping_rule_id", "risk_model_id",
+            name="uq_fair_mapping_rule_applicability_rule_risk_model",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    fair_mapping_rule_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("fair_mapping_rules.id", ondelete="CASCADE"), nullable=False
+    )
+    risk_model_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("risk_models.id", ondelete="CASCADE"), nullable=False, index=True
+    )
 
 
 class CascadeRuleDefault(Base):
