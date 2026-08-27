@@ -10,3 +10,12 @@ passlib==1.7.4
 bcrypt==4.0.1
 python-multipart==0.0.9
 email-validator==2.2.0
+numpy==2.5.2
+
+# Test-only, not used by application runtime code. openpyxl is here only
+# because quantivis_core's tests import legacy-engine/'s module directly for
+# bit-for-bit comparison, and that file itself imports openpyxl at module
+# level — quantivis_core's own runtime code has no Excel dependency (ADR-003).
+pytest==9.1.1
+httpx==0.28.1
+openpyxl==3.1.5
