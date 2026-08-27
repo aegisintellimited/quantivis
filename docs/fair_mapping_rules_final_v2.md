@@ -36,6 +36,41 @@ not left implicit. Presenting a Loss-Magnitude or TEF fraction as if it
 were a probability, or an unqualified "risk score," is a real drift risk
 this note exists to prevent.
 
+## Applicability legend
+
+Every control section below now carries an explicit **Applicable
+scenarios** line, giving the `risk_models.code` values (from the real
+`risk_models` table, 8 rows) that control's rule is meant to affect.
+This line is new as of 2026-08-27 (Corrections item 6) — it did not
+exist when the rest of this document was authored, because no database
+table existed yet to hold applicability at that time.
+
+**Two different kinds of applicability line appear, and the difference
+matters for anyone relying on this document — a Risk Analyst, an
+examiner, or an auditor must not mistake one for the other:**
+
+- **Derived directly from this document's own existing text** (MFA,
+  Security Awareness Training, Offline/Immutable Backups, EDR): the
+  scenario list is just a direct translation of scenario names or the
+  word "all" that was already written in each control's `Target:` line
+  and rationale, into the actual database codes. No new judgment was
+  introduced — the underlying research and citations already implied
+  this list.
+- **"Quantivis modelling judgment"** (PAM, WAF, SIEM, MDR, Secure Email
+  Gateway, Incident Response Plan): for these six controls, the
+  original `Target:` line described a general capability or attack
+  pattern (e.g. "lateral-movement/privilege-escalation-dependent
+  scenarios," "detection/response speed") without naming which of the
+  8 risk models that meant. None of the cited research (Gartner,
+  Forrester, IBM, SANS, CrowdStrike, etc.) specifies which scenario
+  list applies — that citation supports the adjustment *value*, not
+  the scenario *scope*. The applicable-scenario list for these six was
+  decided by Oluleke on 2026-08-27, as an explicit modelling judgment
+  call, separate from and unsupported by the cited sources. Any line
+  marked **"Quantivis modelling judgment"** below must be presented as
+  such wherever it surfaces downstream (Review Gate, Assessment UI,
+  reports) — never as a research-backed finding.
+
 ## Corrections applied in this version
 
 1. **MFA-basic: adopted 0.25** (was 0.55 in v1). Gemini's independently-
@@ -78,11 +113,25 @@ this note exists to prevent.
    This is a correction of an authoring error, not a new calibration
    decision — the underlying evidence and reasoning are exactly draft
    v1's.
+6. **Explicit applicable-scenario lists added for all 10 controls
+   (2026-08-27)**: each control section below now has an "Applicable
+   scenarios" line resolving to actual `risk_models.code` values. For
+   4 controls (MFA, Security Awareness Training, Offline/Immutable
+   Backups, EDR) this is a direct translation of text already in this
+   document. For 6 controls (PAM, WAF, SIEM, MDR, Secure Email
+   Gateway, Incident Response Plan) the original text named a general
+   capability, not specific scenarios; the scenario list for these six
+   is marked **"Quantivis modelling judgment"** and was decided by
+   Oluleke on 2026-08-27 — it is not derived from the cited research.
+   See "Applicability legend" above. No adjustment_value,
+   target_parameter, maturity-level rule, rationale, or citation was
+   changed by this correction.
 
 ---
 
 ## 1. Multi-Factor Authentication (MFA)
 **Target:** `vulnerability` | BEC, Ransomware (initial access), Third-party/API Compromise
+**Applicable scenarios (`risk_models.code`):** `bec_payment_fraud`, `ransomware`, `third_party_api_compromise`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -95,6 +144,7 @@ this note exists to prevent.
 
 ## 2. Security Awareness Training
 **Target:** `vulnerability` | BEC, Ransomware (phishing vector)
+**Applicable scenarios (`risk_models.code`):** `bec_payment_fraud`, `ransomware`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -107,6 +157,7 @@ this note exists to prevent.
 
 ## 3. Offline / Immutable Backups
 **Target:** `primary_loss_ml` (not vulnerability — backups reduce loss magnitude, not attack probability) | Ransomware
+**Applicable scenarios (`risk_models.code`):** `ransomware`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -119,6 +170,7 @@ this note exists to prevent.
 
 ## 4. Privileged Access Management (PAM)
 **Target:** `vulnerability` | lateral-movement/privilege-escalation-dependent scenarios
+**Applicable scenarios (`risk_models.code`) — Quantivis modelling judgment, not derived from the cited research (see Applicability legend):** `ransomware`, `insider_fraud`, `third_party_api_compromise`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -131,6 +183,7 @@ this note exists to prevent.
 
 ## 5. Endpoint Detection & Response (EDR)
 **Target:** `primary_loss_ml` (detection speed, not prevention) | all scenarios via dwell-time reduction
+**Applicable scenarios (`risk_models.code`):** all 8 — `vendor_data_breach`, `core_banking_outage`, `ransomware`, `insider_fraud`, `ddos`, `third_party_api_compromise`, `owasp_vulnerability`, `bec_payment_fraud`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -143,6 +196,7 @@ this note exists to prevent.
 
 ## 6. SIEM
 **Target:** `primary_loss_ml` | detection/response speed
+**Applicable scenarios (`risk_models.code`) — Quantivis modelling judgment, not derived from the cited research (see Applicability legend):** all 8, scoped to match EDR's blanket detection/response-speed logic — `vendor_data_breach`, `core_banking_outage`, `ransomware`, `insider_fraud`, `ddos`, `third_party_api_compromise`, `owasp_vulnerability`, `bec_payment_fraud`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -155,6 +209,7 @@ this note exists to prevent.
 
 ## 7. Managed Detection & Response (MDR)
 **Target:** `primary_loss_ml` | out-of-hours/rapid-response coverage
+**Applicable scenarios (`risk_models.code`) — Quantivis modelling judgment, not derived from the cited research (see Applicability legend):** all 8, scoped to match EDR's blanket detection/response-speed logic — `vendor_data_breach`, `core_banking_outage`, `ransomware`, `insider_fraud`, `ddos`, `third_party_api_compromise`, `owasp_vulnerability`, `bec_payment_fraud`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -167,6 +222,7 @@ this note exists to prevent.
 
 ## 8. Web Application Firewall (WAF)
 **Target:** `vulnerability` | OWASP-related, customer-facing app scenarios
+**Applicable scenarios (`risk_models.code`) — Quantivis modelling judgment, not derived from the cited research (see Applicability legend):** `owasp_vulnerability` only
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -179,6 +235,7 @@ this note exists to prevent.
 
 ## 9. Secure Email Gateway
 **Target:** `tef` (Threat Event Frequency) — **not** vulnerability. A gateway prevents a malicious email from becoming a threat event at all, rather than failing once delivered — a materially better parameter fit than forcing this through vulnerability.
+**Applicable scenarios (`risk_models.code`) — Quantivis modelling judgment, not derived from the cited research (see Applicability legend):** `bec_payment_fraud`, `ransomware`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
@@ -191,6 +248,7 @@ this note exists to prevent.
 
 ## 10. Incident Response Plan
 **Target:** `primary_loss_ml` | containment/legal/recovery speed
+**Applicable scenarios (`risk_models.code`) — Quantivis modelling judgment, not derived from the cited research (see Applicability legend):** all 8, scoped to match EDR's blanket detection/response-speed logic — `vendor_data_breach`, `core_banking_outage`, `ransomware`, `insider_fraud`, `ddos`, `third_party_api_compromise`, `owasp_vulnerability`, `bec_payment_fraud`
 
 | Maturity | Multiplier | Rationale |
 |---|---|---|
