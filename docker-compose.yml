@@ -35,6 +35,7 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+      - ./legacy-engine:/legacy-engine:ro
     command: >
       sh -c "alembic upgrade head &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
