@@ -5,11 +5,11 @@ Typed inputs for Quantivis Core, replacing the legacy engine's flat dicts
 docs/SCHEMA.md was designed with this extraction in mind, so this is a
 direct port of an existing shape, not a new one.
 
-Deliberately NOT included here yet: CorrelationMatrix, SimulationResult,
-ScenarioResult, ControlRoiResult. Those are either tied to the
-cascade/correlation module-boundary design decision or are output shapes
-belonging to the functions that produce them — adding them now would be
-guessing at a shape before the code that needs it exists.
+Deliberately NOT included here yet: ScenarioResult, ControlRoiResult —
+output shapes belonging to run_control_roi, not yet extracted. Now that
+simulation.py exists (QUAN-3), this file also defines BusinessInterruption
+and SimulationResult — their shapes are informed by that real code, not
+guessed ahead of it.
 
 Cross-references (CascadeRule.trigger_code/affected_code,
 DefenceFailure.affected_code, Control.applies_to_code) use Scenario.code —
@@ -34,6 +34,8 @@ from __future__ import annotations
 
 import dataclasses
 from typing import Optional
+
+import numpy as np
 
 ALL_SCENARIOS = "ALL"
 """Sentinel matching every scenario, per the convention Control.applies_to
@@ -111,3 +113,40 @@ class Control:
     cost: float
     current_effectiveness: float
     target_effectiveness: float
+
+
+@dataclasses.dataclass(frozen=True)
+class BusinessInterruption:
+    """Per-scenario business-interruption cost add-on to Primary Loss
+    (response cost + daily rate x recovery days). `expanded=False` means
+    only the *_ml fields are populated (used as flat scalars); `expanded=
+    True` means all three PERT points are populated for each of
+    response/daily/days (sampled per trial, per event)."""
+
+    expanded: bool
+    resp_min: float = 0.0
+    resp_ml: float = 0.0
+    resp_max: float = 0.0
+    daily_min: float = 0.0
+    daily_ml: float = 0.0
+    daily_max: float = 0.0
+    days_min: float = 0.0
+    days_ml: float = 0.0
+    days_max: float = 0.0
+
+
+@dataclasses.dataclass(frozen=True)
+class SimulationResult:
+    """Output of simulation.run_simulation(). Dict fields are keyed by
+    Scenario.code (not name — see the module-level note on cross-references
+    above)."""
+
+    total_loss: np.ndarray
+    fx_draws: np.ndarray
+    events_by_scenario: np.ndarray
+    per_scenario_losses: dict[str, np.ndarray]
+    per_scenario_secondary: dict[str, np.ndarray]
+    correlation_matrix_repaired: bool = False
+    """Surfaces correlation.nearest_valid_correlation_matrix()'s repair
+    flag to the caller — package convention (return values, not side
+    effects/logging) — see quantivis_core/__init__.py."""

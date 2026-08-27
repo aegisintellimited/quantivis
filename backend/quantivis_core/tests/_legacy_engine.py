@@ -23,9 +23,21 @@ LEGACY_ENGINE_CANDIDATES = [
     pathlib.Path(__file__).resolve().parents[3] / "legacy-engine" / "cyber_loss_monte_carlo_finalv5.py",
 ]
 
+WORKBOOK_CANDIDATES = [
+    pathlib.Path("/legacy-engine/Cyber_Loss_Model_fixed.xlsx"),
+    pathlib.Path(__file__).resolve().parents[3] / "legacy-engine" / "Cyber_Loss_Model_fixed.xlsx",
+]
+
 
 def find_legacy_engine_path():
     for candidate in LEGACY_ENGINE_CANDIDATES:
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def find_workbook_path():
+    for candidate in WORKBOOK_CANDIDATES:
         if candidate.exists():
             return candidate
     return None
