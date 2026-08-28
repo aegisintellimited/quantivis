@@ -17,7 +17,7 @@ Decisions locked in (see docs/SCHEMA.md open questions, resolved):
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -162,6 +162,61 @@ class CalibratedCorrelation(Base):
     scenario_a_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calibrated_scenarios.id"), nullable=False)
     scenario_b_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("calibrated_scenarios.id"), nullable=False)
     coefficient: Mapped[float] = mapped_column(Numeric, nullable=False)
+
+
+class CalibrationAppliedRule(Base):
+    """
+    Audit trail (QUAN-13 Phase 4): which specific FairMappingRule row --
+    one particular maturity-level row per control, never all four --
+    contributed to a calibrated parameter, and whether the organisation's
+    answer was explicit or defaulted. NOT a calibration factor: no
+    residual_exposure_fraction/calibration_factor/blended_risk_score
+    field exists here or is intended -- the fraction stays a transient
+    calculation, reproducible from these rows via a join to
+    FairMappingRule (target_parameter, adjustment_value, basis,
+    rationale, source_citation), never cached as its own column.
+
+    assessment_id is denormalized here directly, mirroring the existing
+    precedent set by CalibratedCascadeRule/CalibratedCorrelation (both
+    already carry assessment_id alongside a calibrated_scenarios-
+    referencing FK) -- needed for the same reasons: assessment-scoped
+    bulk delete during recalibration, and assessment-scoped Review Gate
+    queries without an extra join hop.
+
+    answer_source ("explicit" | "defaulted_unanswered") must be
+    persisted here, not re-derived from AssessmentControlResponse's
+    current state -- control responses are mutable and can change
+    between calibration runs, so this is a fact about THIS calibration
+    run, not recoverable later from current data.
+
+    All FKs are ON DELETE NO ACTION, matching every other FK in the
+    assessments/calibrated_scenarios/calibrated_cascade_rules/
+    calibrated_correlations subsystem (confirmed: 19 of 19 existing FKs
+    there are NO ACTION). This is a historical audit record, not a live
+    mapping table -- NO ACTION protects the audit trail rather than
+    silently destroying it. Delete-and-replace recalibration doesn't
+    need cascade: because assessment_id is denormalized onto this table
+    and its two siblings, all three can be deleted directly by
+    assessment_id, before calibrated_scenarios itself, with no
+    dependency on Postgres cascade behaviour.
+    """
+    __tablename__ = "calibration_applied_rules"
+    __table_args__ = (
+        UniqueConstraint(
+            "calibrated_scenario_id", "fair_mapping_rule_id",
+            name="uq_calibration_applied_rules_scenario_rule",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    assessment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("assessments.id"), nullable=False, index=True)
+    calibrated_scenario_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("calibrated_scenarios.id"), nullable=False
+    )
+    fair_mapping_rule_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("fair_mapping_rules.id"), nullable=False, index=True
+    )
+    answer_source: Mapped[str] = mapped_column(String(30), nullable=False)
 
 
 # --- Review Gate (ADR-006) ---

@@ -71,6 +71,15 @@ class RiskModel(Base):
     baseline_secondary_loss_ml: Mapped[float | None] = mapped_column(Numeric, nullable=True)
     baseline_secondary_loss_max: Mapped[float | None] = mapped_column(Numeric, nullable=True)
 
+    # Confidence in the REFERENCE model's own data (not the organisation's
+    # control effectiveness) -- passes through unchanged to
+    # CalibratedScenario.confidence during calibration; no FairMappingRule
+    # ever adjusts it. String(50) matches CalibratedScenario.confidence's
+    # type exactly. Nullable: populated by a separate script (QUAN-13
+    # Phase 4b), not this migration -- same reasoning as the baseline_*
+    # columns above (source requires an external workbook read).
+    baseline_confidence: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
 
 class Control(Base):
     __tablename__ = "controls"
