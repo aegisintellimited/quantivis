@@ -292,6 +292,27 @@ documentation examples — everywhere.
   the actual cited report says — a real source, misattributed number.
   Never seed a `fair_mapping_rules` row whose citation hasn't been
   independently checked against the actual source document.
+- **A monkeypatch "proof" test can pass for the wrong reason.** A test
+  that patches a function reference to prove some code path never calls
+  it (e.g. "this read endpoint never invokes the calibration engine")
+  will pass regardless of whether the code is actually correct, *if the
+  patch target is wrong* — Python's `from module import name` binds a
+  new local reference in the importing module, so patching the
+  *origin* module's attribute does nothing to a caller that already
+  holds its own bound reference; the code path under test can be
+  completely broken and the test still shows green, because the patch
+  never touches anything that path actually calls. Caught during
+  QUAN-39 (the calibration-detail read endpoint): the correct target
+  (`app.routers.assessments.calibrate_assessment`, not
+  `app.calibration_engine.calibrate_assessment`) was identified up
+  front from import-semantics reasoning, but that reasoning was only
+  confirmed, not just asserted, by deliberately breaking the endpoint
+  (making it actually call the calibration engine) and watching the
+  test fail as it should before reverting. Any monkeypatch-based test
+  whose whole point is "prove X never happens" needs this same
+  negative-control step — verify it fails when X *does* happen — before
+  trusting a green result from it. A monkeypatch test that has never
+  been seen to fail hasn't proven anything yet.
 
 ## Issue tracker / GitHub
 

@@ -1,12 +1,11 @@
 """
 Assessment endpoints (QUAN-37 calibration, QUAN-14 review-submission
-backend slice).
+backend slice, QUAN-39 calibration detail read).
 
 Narrow scope: the calibration endpoint, the minimal GET needed to
 verify its effect via the API without full Assessment CRUD (which
-doesn't exist yet), and review-decision submission. Not in scope: any
-Review Gate UI, and no GET returning full calibration detail yet (see
-QUAN-39).
+doesn't exist yet), review-decision submission, and the calibration
+detail read. Not in scope: any Review Gate UI.
 
 Authorization: organisation-membership-only (any member of the
 assessment's owning organisation) for every endpoint here, no role
@@ -26,6 +25,12 @@ from app.calibration_engine import (
     AssessmentNotDraftError,
     CalibrationError,
     calibrate_assessment,
+)
+from app.calibration_reader import (
+    AssessmentCalibrationOut,
+    CalibrationReadError,
+    NoCalibrationExistsError,
+    get_assessment_calibration,
 )
 from app.database import get_db
 from app.deps import get_current_user
@@ -99,3 +104,28 @@ def submit_assessment_review(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     return assessment
+
+
+@router.get("/{assessment_id}/calibration", response_model=AssessmentCalibrationOut)
+def read_assessment_calibration(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+
+    try:
+        return get_assessment_calibration(db, assessment)
+    except NoCalibrationExistsError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except CalibrationReadError as exc:
+        # InconsistentCalibrationStateError and any other CalibrationReadError
+        # reflect a data-integrity problem, not something this request or its
+        # caller caused or can fix by retrying -- full detail logged
+        # server-side only, generic message to the client, same pattern as
+        # the calibrate endpoint's own CalibrationError handling.
+        logger.exception("Calibration read failed for assessment %s", assessment_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Calibration data is inconsistent for this assessment.",
+        ) from exc
