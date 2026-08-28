@@ -146,6 +146,79 @@ def _cleanup_assessment(db, assessment_id):
     db.commit()
 
 
+# --- POST /api/assessments (QUAN-40) --------------------------------------
+
+def test_create_assessment_member_succeeds(client, db):
+    org, user = _make_org_and_user(db, "QUAN-40 test org (POST create member)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    expected_risk_model_count = db.query(RiskModel).filter(RiskModel.knowledge_base_version_id == kb_id).count()
+
+    resp = client.post(
+        "/api/assessments",
+        json={"organisation_id": str(org.id)},
+        headers=_auth_headers(user),
+    )
+    try:
+        assert resp.status_code == 201
+        body = resp.json()
+        assert body["status"] == "draft"
+        assessment_id = uuid.UUID(body["id"])
+
+        db.expire_all()
+        assessment = db.get(Assessment, assessment_id)
+        assert assessment is not None
+        assert assessment.knowledge_base_version_id == kb_id
+        assert assessment.organisation_id == org.id
+        assert assessment.created_by == user.id
+
+        selection_count = (
+            db.query(AssessmentRiskModelSelection)
+            .filter(AssessmentRiskModelSelection.assessment_id == assessment_id)
+            .count()
+        )
+        assert selection_count == expected_risk_model_count
+        assert expected_risk_model_count > 0
+    finally:
+        if resp.status_code == 201:
+            _cleanup_assessment(db, uuid.UUID(resp.json()["id"]))
+
+
+def test_create_assessment_non_member_forbidden_no_side_effects(client, db):
+    org, _owner = _make_org_and_user(db, "QUAN-40 test org (POST create owner)")
+    _other_org, outsider = _make_org_and_user(db, "QUAN-40 test org (POST create outsider)")
+
+    before_count = db.query(Assessment).filter(Assessment.organisation_id == org.id).count()
+
+    resp = client.post(
+        "/api/assessments",
+        json={"organisation_id": str(org.id)},
+        headers=_auth_headers(outsider),
+    )
+    assert resp.status_code == 403
+    body = resp.json()
+    assert set(body.keys()) == {"detail"}
+
+    after_count = db.query(Assessment).filter(Assessment.organisation_id == org.id).count()
+    assert after_count == before_count
+
+
+def test_create_assessment_organisation_not_found(client, db):
+    _org, user = _make_org_and_user(db, "QUAN-40 test org (POST create 404 caller)")
+    resp = client.post(
+        "/api/assessments",
+        json={"organisation_id": str(uuid.uuid4())},
+        headers=_auth_headers(user),
+    )
+    assert resp.status_code == 404
+
+
+def test_create_assessment_missing_organisation_id_returns_422(client, db):
+    _org, user = _make_org_and_user(db, "QUAN-40 test org (POST create 422 caller)")
+    resp = client.post("/api/assessments", json={}, headers=_auth_headers(user))
+    assert resp.status_code == 422
+
+
 # --- GET /api/assessments/{id} -------------------------------------------
 
 def test_get_assessment_member_succeeds(client, db):

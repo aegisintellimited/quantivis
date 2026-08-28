@@ -71,6 +71,16 @@ class AssessmentOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# --- Assessment creation (QUAN-40) ---
+
+class AssessmentCreateIn(BaseModel):
+    """Deliberately just organisation_id -- no risk-model selection input.
+    See app/routers/assessments.py's create_assessment for why (the MVP
+    always selects every applicable risk model, per
+    AssessmentRiskModelSelection's own docstring)."""
+    organisation_id: uuid.UUID
+
+
 # --- Review Gate (QUAN-14, backend slice) ---
 
 class ReviewDecisionIn(BaseModel):
