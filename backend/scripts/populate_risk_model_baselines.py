@@ -22,7 +22,12 @@ organisations. To be replaced or supplemented as real evidence
 accumulates.
 
 Idempotent: refuses to run if any risk_models row already has a non-null
-baseline_tef_min, to avoid silently overwriting an already-populated set.
+baseline_confidence, to avoid silently overwriting an already-populated
+set. (The other 12 baseline_* columns were populated in an earlier run
+of this same script, before baseline_confidence existed -- QUAN-13
+Phase 4b added the one new field below; re-writing the other 12 columns
+here is a harmless no-op re-assignment of the same values from the same
+authoritative source, not a second independent population.)
 
 Usage (inside the backend container, real Postgres via DATABASE_URL):
     python3 -m scripts.populate_risk_model_baselines
@@ -35,10 +40,10 @@ from scripts.seed_knowledge_base_v1 import _find, _load_legacy_engine, WORKBOOK_
 
 
 def populate(db) -> None:
-    already_populated = db.query(RiskModel).filter(RiskModel.baseline_tef_min.isnot(None)).first()
+    already_populated = db.query(RiskModel).filter(RiskModel.baseline_confidence.isnot(None)).first()
     if already_populated is not None:
         raise RuntimeError(
-            "At least one risk_models row already has a non-null baseline_tef_min -- "
+            "At least one risk_models row already has a non-null baseline_confidence -- "
             "refusing to overwrite. Clear the baseline_* columns manually first if a "
             "genuine repopulation is intended."
         )
@@ -77,10 +82,11 @@ def populate(db) -> None:
         rm.baseline_secondary_loss_min = float(s["smin"])
         rm.baseline_secondary_loss_ml = float(s["sml"])
         rm.baseline_secondary_loss_max = float(s["smax"])
+        rm.baseline_confidence = str(s["confidence"]) if s["confidence"] is not None else None
         updated += 1
 
     db.commit()
-    print(f"Populated Reference Model v1 baseline columns on {updated} risk_models rows.")
+    print(f"Populated Reference Model v1 baseline columns (incl. baseline_confidence) on {updated} risk_models rows.")
 
 
 def main():
