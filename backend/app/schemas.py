@@ -57,3 +57,14 @@ class MembershipOut(BaseModel):
 class MeOut(BaseModel):
     user: UserOut
     memberships: list[MembershipOut]
+
+
+# --- Assessments (QUAN-37) ---
+
+class AssessmentOut(BaseModel):
+    """Minimal by design (QUAN-37): id + status only. Not a general
+    Assessment representation -- that's future Assessment CRUD scope."""
+    id: uuid.UUID
+    status: str
+
+    model_config = {"from_attributes": True}
