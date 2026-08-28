@@ -1,0 +1,80 @@
+import { apiClient } from "./client";
+
+/**
+ * QUAN-14 Phase 2: types mirroring backend/app/calibration_reader.py's
+ * AssessmentCalibrationOut field-by-field. This module only fetches and
+ * types the already-persisted calibration result -- it decides nothing.
+ */
+
+export interface ContributingRuleOut {
+  fair_mapping_rule_id: string;
+  control_code: string;
+  maturity_level: string;
+  adjustment_value: number;
+  basis: string;
+  rationale: string;
+  source_citation: string;
+  answer_source: string;
+}
+
+export interface ScalarValueOut {
+  value: number;
+}
+
+export interface MinMlMaxValueOut {
+  min: number;
+  ml: number;
+  max: number;
+}
+
+export interface ParameterOut {
+  target_parameter: string;
+  baseline: ScalarValueOut | MinMlMaxValueOut;
+  calibrated: ScalarValueOut | MinMlMaxValueOut;
+  residual_exposure_fraction: number;
+  contributing_rules: ContributingRuleOut[];
+}
+
+export interface CalibratedScenarioOut {
+  id: string;
+  sequence_number: number;
+  code: string;
+  name: string;
+  parameters: ParameterOut[];
+  fx_share: number | null;
+  secondary_probability: number | null;
+  secondary_loss_min: number | null;
+  secondary_loss_ml: number | null;
+  secondary_loss_max: number | null;
+  confidence: string | null;
+}
+
+export interface CalibratedCascadeOut {
+  trigger_risk_model_code: string;
+  affected_risk_model_code: string;
+  uplift: number;
+  sequence_number: number;
+}
+
+export interface CalibratedCorrelationOut {
+  scenario_a_code: string;
+  scenario_b_code: string;
+  coefficient: number;
+}
+
+export interface AssessmentCalibrationOut {
+  assessment_id: string;
+  status: string;
+  scenarios: CalibratedScenarioOut[];
+  cascades: CalibratedCascadeOut[];
+  correlations: CalibratedCorrelationOut[];
+}
+
+export function isScalarValue(value: ScalarValueOut | MinMlMaxValueOut): value is ScalarValueOut {
+  return "value" in value;
+}
+
+export async function fetchAssessmentCalibration(assessmentId: string): Promise<AssessmentCalibrationOut> {
+  const { data } = await apiClient.get(`/api/assessments/${assessmentId}/calibration`);
+  return data as AssessmentCalibrationOut;
+}
