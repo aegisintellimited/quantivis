@@ -36,6 +36,7 @@ from app.assessment_models import (
     CalibratedCorrelation,
     CalibratedScenario,
     CalibrationAppliedRule,
+    CalibrationReview,
 )
 from app.database import engine, get_db
 from app.knowledge_models import FairMappingRule, FairMappingRuleApplicability, KnowledgeBaseVersion, RiskModel
@@ -111,10 +112,10 @@ def _real_risk_model_id(db, code):
     return db.query(RiskModel.id).filter(RiskModel.code == code).scalar()
 
 
-def _make_assessment(db, org, user, kb_version_id, risk_model_ids):
+def _make_assessment(db, org, user, kb_version_id, risk_model_ids, status="draft"):
     assessment = Assessment(
         id=uuid.uuid4(), organisation_id=org.id, knowledge_base_version_id=kb_version_id,
-        status="draft", created_by=user.id,
+        status=status, created_by=user.id,
     )
     db.add(assessment)
     for rm_id in risk_model_ids:
@@ -125,6 +126,7 @@ def _make_assessment(db, org, user, kb_version_id, risk_model_ids):
 
 
 def _cleanup_assessment(db, assessment_id):
+    db.query(CalibrationReview).filter_by(assessment_id=assessment_id).delete(synchronize_session=False)
     db.query(CalibrationAppliedRule).filter_by(assessment_id=assessment_id).delete(synchronize_session=False)
     db.query(CalibratedCascadeRule).filter_by(assessment_id=assessment_id).delete(synchronize_session=False)
     db.query(CalibratedCorrelation).filter_by(assessment_id=assessment_id).delete(synchronize_session=False)
@@ -288,3 +290,130 @@ def test_calibrate_missing_baseline_returns_generic_500(client, db):
         db.query(RiskModel).filter_by(id=rm.id).delete(synchronize_session=False)
         db.query(KnowledgeBaseVersion).filter_by(id=kb_version.id).delete(synchronize_session=False)
         db.commit()
+
+
+# --- POST /api/assessments/{id}/reviews (QUAN-14 backend slice) ----------
+
+def test_review_approve_member_succeeds(client, db):
+    org, user = _make_org_and_user(db, "QUAN-14 test org (review approve member)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id], status="calibrated")
+    try:
+        resp = client.post(
+            f"/api/assessments/{assessment.id}/reviews",
+            headers=_auth_headers(user),
+            json={"status": "approved", "notes": "reviewed and fine"},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"id": str(assessment.id), "status": "approved"}
+
+        review = db.query(CalibrationReview).filter_by(assessment_id=assessment.id).one()
+        assert review.status == "approved"
+        assert review.reviewed_by == user.id
+        assert review.notes == "reviewed and fine"
+
+        db.refresh(assessment)
+        assert assessment.status == "approved"
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_review_reject_member_succeeds(client, db):
+    org, user = _make_org_and_user(db, "QUAN-14 test org (review reject member)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id], status="calibrated")
+    try:
+        resp = client.post(
+            f"/api/assessments/{assessment.id}/reviews",
+            headers=_auth_headers(user),
+            json={"status": "rejected", "notes": "numbers look off"},
+        )
+        assert resp.status_code == 200
+        assert resp.json() == {"id": str(assessment.id), "status": "draft"}
+
+        review = db.query(CalibrationReview).filter_by(assessment_id=assessment.id).one()
+        assert review.status == "rejected"
+        assert review.reviewed_by == user.id
+
+        db.refresh(assessment)
+        assert assessment.status == "draft"  # sent back to draft, not a new "rejected" state
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_review_non_member_forbidden_no_side_effects(client, db):
+    org, user = _make_org_and_user(db, "QUAN-14 test org (review owner)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id], status="calibrated")
+
+    _other_org, outsider = _make_org_and_user(db, "QUAN-14 test org (review outsider, no membership on owner org)")
+    try:
+        resp = client.post(
+            f"/api/assessments/{assessment.id}/reviews",
+            headers=_auth_headers(outsider),
+            json={"status": "approved"},
+        )
+        assert resp.status_code == 403
+        body = resp.json()
+        assert set(body.keys()) == {"detail"}
+
+        db.refresh(assessment)
+        assert assessment.status == "calibrated"  # untouched
+        assert db.query(CalibrationReview).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_review_not_calibrated_returns_409(client, db):
+    org, user = _make_org_and_user(db, "QUAN-14 test org (review 409)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id], status="draft")  # never calibrated
+    try:
+        resp = client.post(
+            f"/api/assessments/{assessment.id}/reviews",
+            headers=_auth_headers(user),
+            json={"status": "approved"},
+        )
+        assert resp.status_code == 409
+
+        db.refresh(assessment)
+        assert assessment.status == "draft"
+        assert db.query(CalibrationReview).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_review_not_found(client, db):
+    org, user = _make_org_and_user(db, "QUAN-14 test org (review 404)")
+    _add_membership(db, user, org)
+    resp = client.post(
+        f"/api/assessments/{uuid.uuid4()}/reviews",
+        headers=_auth_headers(user),
+        json={"status": "approved"},
+    )
+    assert resp.status_code == 404
+
+
+def test_review_invalid_status_returns_422(client, db):
+    org, user = _make_org_and_user(db, "QUAN-14 test org (review 422)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id], status="calibrated")
+    try:
+        resp = client.post(
+            f"/api/assessments/{assessment.id}/reviews",
+            headers=_auth_headers(user),
+            json={"status": "maybe"},
+        )
+        assert resp.status_code == 422
+    finally:
+        _cleanup_assessment(db, assessment.id)

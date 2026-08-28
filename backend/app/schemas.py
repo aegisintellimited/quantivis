@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -68,3 +69,10 @@ class AssessmentOut(BaseModel):
     status: str
 
     model_config = {"from_attributes": True}
+
+
+# --- Review Gate (QUAN-14, backend slice) ---
+
+class ReviewDecisionIn(BaseModel):
+    status: Literal["approved", "rejected"]
+    notes: str | None = None

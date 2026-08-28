@@ -1,15 +1,19 @@
 """
-Assessment endpoints (QUAN-37).
+Assessment endpoints (QUAN-37 calibration, QUAN-14 review-submission
+backend slice).
 
-Narrow scope, per the ticket: the calibration endpoint itself, plus the
-minimal GET needed to verify its effect via the API without full
-Assessment CRUD (which doesn't exist yet -- see the ticket for what
-"testing this end-to-end as a human" would additionally require).
+Narrow scope: the calibration endpoint, the minimal GET needed to
+verify its effect via the API without full Assessment CRUD (which
+doesn't exist yet), and review-decision submission. Not in scope: any
+Review Gate UI, and no GET returning full calibration detail yet (see
+QUAN-39).
 
 Authorization: organisation-membership-only (any member of the
-assessment's owning organisation), no role restriction. There is no
-role-checking dependency in app/deps.py yet -- see QUAN-38, logged
-rather than built ad-hoc here.
+assessment's owning organisation) for every endpoint here, no role
+restriction. There is no role-checking dependency in app/deps.py yet --
+see QUAN-38, logged rather than built ad-hoc here. Reviewing/approving
+is arguably more role-sensitive than triggering calibration, but that's
+exactly why a one-off check here would be the wrong fix -- see QUAN-38.
 """
 import logging
 import uuid
@@ -26,7 +30,8 @@ from app.calibration_engine import (
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import User
-from app.schemas import AssessmentOut
+from app.review_gate import AssessmentNotReadyForReviewError, submit_review
+from app.schemas import AssessmentOut, ReviewDecisionIn
 
 logger = logging.getLogger(__name__)
 
@@ -75,5 +80,22 @@ def calibrate(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Calibration failed due to a Knowledge Base configuration issue.",
         ) from exc
+
+    return assessment
+
+
+@router.post("/{assessment_id}/reviews", response_model=AssessmentOut)
+def submit_assessment_review(
+    assessment_id: uuid.UUID,
+    payload: ReviewDecisionIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+
+    try:
+        submit_review(db, assessment, reviewer=user, status=payload.status, notes=payload.notes)
+    except AssessmentNotReadyForReviewError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     return assessment
