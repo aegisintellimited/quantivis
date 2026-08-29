@@ -30,3 +30,26 @@ Record significant engineering decisions in chronological order.
   scenarios, edited cascade/correlation defaults, anything) never
   retroactively affect an organisation's results — only an explicit
   re-calibration against a newer version does.
+- ADR-012 — Cascade/correlation defaults are seeded as degenerate point
+  anchors (min == max, the reference workbook's single value), not
+  invented ranges — writing a fabricated spread around one
+  organisation's already-calibrated point would repeat the
+  manufactured-precision mistake the FAIR mapping citation work was
+  built to avoid.
+- ADR-013 — Scenario selection is evidence-first, not target-driven:
+  the MVP ships 8 scenarios, not the informal ~10 target, because two
+  researched candidates (AI-enhanced fraud, Shadow AI data leakage)
+  didn't clear the same evidentiary bar the other 8 meet and were
+  documented/deferred rather than force-filled with invented figures.
+- ADR-014 — `risk_models` baseline FAIR values ("Reference Model v1")
+  are sourced from the reference workbook and explicitly labeled as
+  Quantivis's own internally-authored starting assumption, not an
+  industry benchmark — chosen over eliciting raw baseline estimates
+  from each organisation, which would have broken the Assessment
+  Module's guided-questionnaire promise.
+- ADR-015 — "Residual Exposure Fraction" is adopted as explanatory
+  terminology for what a control's calibration adjustment computes,
+  not a new persisted schema concept — only the resulting absolute
+  FAIR values are stored; the fraction is computed transiently and
+  must never be presented as a probability for TEF or Loss Magnitude,
+  only for Vulnerability.
