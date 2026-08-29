@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { fetchAssessmentCalibration } from "../api/assessments";
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
@@ -51,6 +51,12 @@ export function AssessmentReviewPage() {
         <div className="mb-6 rounded-xl border border-white/10 bg-surface-raised p-4 text-sm text-slate-200">
           <p className="font-medium text-slate-100">Approved</p>
           <p className="mt-1">This assessment has already been approved. No further review decision can be submitted from this page.</p>
+          <Link
+            to={`/assessments/${data.assessment_id}/results`}
+            className="mt-3 inline-block rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+          >
+            View simulation results
+          </Link>
         </div>
       )}
 

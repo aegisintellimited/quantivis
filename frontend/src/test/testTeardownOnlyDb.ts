@@ -40,6 +40,17 @@ export async function teardownOnlyDeleteAssessment(assessmentId: string): Promis
   await withClient(async (client) => {
     // Same deletion order as backend/tests/test_assessments.py's
     // _cleanup_assessment: children before the assessment row itself.
+    // simulation_scenario_results/simulation_runs (QUAN-44) added here --
+    // simulation_runs.assessment_id has a real FK with no ON DELETE
+    // CASCADE (confirmed against real Postgres), so deleting the
+    // assessment first would fail with a ForeignKeyViolation once a
+    // test has triggered a real simulation.
+    await client.query(
+      "DELETE FROM simulation_scenario_results WHERE simulation_run_id IN " +
+        "(SELECT id FROM simulation_runs WHERE assessment_id = $1)",
+      [assessmentId]
+    );
+    await client.query("DELETE FROM simulation_runs WHERE assessment_id = $1", [assessmentId]);
     await client.query("DELETE FROM calibration_reviews WHERE assessment_id = $1", [assessmentId]);
     await client.query("DELETE FROM calibration_applied_rules WHERE assessment_id = $1", [assessmentId]);
     await client.query("DELETE FROM calibrated_cascade_rules WHERE assessment_id = $1", [assessmentId]);

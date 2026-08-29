@@ -83,3 +83,19 @@ export async function seedApprovedAssessment(user: SeededUser): Promise<string> 
   );
   return assessmentId;
 }
+
+/**
+ * QUAN-44: a real POST /simulate call against a real approved
+ * assessment. seedRegisteredUser's user is always ADMINISTRATOR
+ * (app/routers/auth.py's register endpoint), which QUAN-38's real
+ * policy allows to trigger a simulation -- confirmed, not assumed.
+ */
+export async function seedSimulatedAssessment(user: SeededUser): Promise<string> {
+  const assessmentId = await seedApprovedAssessment(user);
+  await seedClient.post(
+    `/api/assessments/${assessmentId}/simulate`,
+    {},
+    { headers: { Authorization: `Bearer ${user.token}` } }
+  );
+  return assessmentId;
+}

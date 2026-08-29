@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 
 import { AppShell } from "./components/AppShell";
 import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AssessmentResultsPage } from "./pages/AssessmentResults";
 import { AssessmentReviewPage } from "./pages/AssessmentReview";
 import { DashboardPage } from "./pages/Dashboard";
 import { LoginPage } from "./pages/Login";
@@ -28,6 +29,16 @@ export default function App() {
           <ProtectedRoute>
             <AppShell>
               <AssessmentReviewPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/assessments/:id/results"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <AssessmentResultsPage />
             </AppShell>
           </ProtectedRoute>
         }
