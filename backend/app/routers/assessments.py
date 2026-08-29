@@ -7,12 +7,21 @@ verify its effect via the API without full Assessment CRUD (which
 doesn't exist yet), review-decision submission, and the calibration
 detail read. Not in scope: any Review Gate UI.
 
-Authorization: organisation-membership-only (any member of the
-assessment's owning organisation) for every endpoint here, no role
-restriction. There is no role-checking dependency in app/deps.py yet --
-see QUAN-38, logged rather than built ad-hoc here. Reviewing/approving
-is arguably more role-sensitive than triggering calibration, but that's
-exactly why a one-off check here would be the wrong fix -- see QUAN-38.
+Authorization: organisation-membership (_load_assessment_for_user) is
+the base layer for every endpoint here. QUAN-38 adds a second, explicit
+role layer on top of it for calibrate/reviews/simulate/simulations/
+calibration -- create_assessment and the bare read_assessment stay
+membership-only, unchanged. Mutating/operator endpoints (calibrate,
+reviews, simulate) require RISK_ANALYST, CISO, or ADMINISTRATOR --
+EXECUTIVE is a read/consumer role, not a pipeline operator. Read
+endpoints (calibration, simulations/latest) allow all four roles,
+including EXECUTIVE, per ADR-006's own framing: hiding FAIR/simulation
+detail from an Executive view is a UI progressive-disclosure decision,
+not an API-layer gate. Approving/rejecting a review explicitly allows
+RISK_ANALYST as well as CISO -- ADR-006 names both as legitimate
+reviewers ("the one place a Risk Analyst or CISO catches a bad
+calibration"); this is a deliberate governance decision, not an
+oversight, and must not be silently narrowed to CISO-only.
 """
 import logging
 import uuid
@@ -35,7 +44,7 @@ from app.calibration_reader import (
 from app.database import get_db
 from app.deps import get_current_user
 from app.knowledge_models import KnowledgeBaseVersion, RiskModel
-from app.models import Organisation, User
+from app.models import Organisation, Role, User
 from app.review_gate import AssessmentNotReadyForReviewError, submit_review
 from app.schemas import AssessmentCreateIn, AssessmentOut, ReviewDecisionIn
 from app.simulation_engine import (
@@ -62,6 +71,21 @@ def _load_assessment_for_user(assessment_id: uuid.UUID, user: User, db: Session)
     if not any(m.organisation_id == assessment.organisation_id for m in user.memberships):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this assessment's organisation.")
     return assessment
+
+
+def _require_role(user: User, organisation_id: uuid.UUID, *allowed_roles: Role) -> None:
+    """QUAN-38: a second, explicit authorization layer on top of
+    _load_assessment_for_user's membership check -- called immediately
+    after it, not instead of it. Role is scoped per-organisation
+    (OrganisationMembership.role), so this re-resolves the caller's
+    membership for organisation_id specifically, not just any
+    membership. Generic 403 message, same declarative style as every
+    other HTTPException in this router -- never lists allowed_roles or
+    the caller's own role, so a 403 response can't be used to enumerate
+    what role would have succeeded."""
+    membership = next((m for m in user.memberships if m.organisation_id == organisation_id), None)
+    if membership is None or membership.role not in allowed_roles:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to perform this action.")
 
 
 @router.post("", response_model=AssessmentOut, status_code=status.HTTP_201_CREATED)
@@ -132,6 +156,7 @@ def calibrate(
     db: Session = Depends(get_db),
 ):
     assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.ADMINISTRATOR)
 
     try:
         calibrate_assessment(db, assessment)
@@ -161,6 +186,7 @@ def submit_assessment_review(
     db: Session = Depends(get_db),
 ):
     assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.ADMINISTRATOR)
 
     try:
         submit_review(db, assessment, reviewer=user, status=payload.status, notes=payload.notes)
@@ -184,6 +210,7 @@ def simulate(
     Re-running appends a new, independent SimulationRun row (Phase 2's
     proven append-only behavior) rather than replacing the prior one."""
     assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.ADMINISTRATOR)
 
     try:
         simulation_run = run_and_persist_simulation(db, assessment.id)
@@ -211,6 +238,7 @@ def read_latest_simulation(
     db: Session = Depends(get_db),
 ):
     assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR)
 
     try:
         return get_latest_simulation_run(db, assessment)
@@ -225,6 +253,7 @@ def read_assessment_calibration(
     db: Session = Depends(get_db),
 ):
     assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR)
 
     try:
         return get_assessment_calibration(db, assessment)

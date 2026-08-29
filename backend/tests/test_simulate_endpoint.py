@@ -74,8 +74,8 @@ def _make_org_and_user(db, org_name):
     return org, user
 
 
-def _add_membership(db, user, org):
-    db.add(OrganisationMembership(id=uuid.uuid4(), user_id=user.id, organisation_id=org.id, role=Role.RISK_ANALYST))
+def _add_membership(db, user, org, role=Role.RISK_ANALYST):
+    db.add(OrganisationMembership(id=uuid.uuid4(), user_id=user.id, organisation_id=org.id, role=role))
     db.commit()
 
 
@@ -185,6 +185,45 @@ def test_simulate_non_member_forbidden_no_side_effects(client, db):
     assert db.query(SimulationRun).filter(SimulationRun.assessment_id == assessment.id).count() == 0
 
 
+# --- POST /simulate -- QUAN-38 role authorization --------------------------
+
+def test_simulate_executive_role_forbidden_no_side_effects(client, db):
+    """QUAN-38 policy: simulate is a mutating/operator action -- EXECUTIVE
+    is a read/consumer role and must not be able to trigger it."""
+    org, operator = _make_org_and_user(db, "QUAN-38 test org (simulate setup operator)")
+    _add_membership(db, operator, org, role=Role.RISK_ANALYST)
+    kb_id = _real_kb_version_id(db)
+    risk_model_ids = _all_real_risk_model_ids(db, kb_id)
+    assessment = _make_approved_assessment(client, db, org, operator, kb_id, risk_model_ids)
+
+    _throwaway_org, executive = _make_org_and_user(db, "QUAN-38 test org (simulate executive forbidden)")
+    _add_membership(db, executive, org, role=Role.EXECUTIVE)
+
+    resp = client.post(f"/api/assessments/{assessment.id}/simulate", headers=_auth_headers(executive))
+    assert resp.status_code == 403, resp.text
+    body = resp.json()
+    assert body == {"detail": "You do not have permission to perform this action."}
+    assert "executive" not in str(body).lower()
+
+    assert db.query(SimulationRun).filter(SimulationRun.assessment_id == assessment.id).count() == 0
+
+
+def test_simulate_ciso_role_succeeds(client, db):
+    """QUAN-38 policy: CISO is an allowed operator role for simulate."""
+    org, operator = _make_org_and_user(db, "QUAN-38 test org (simulate setup operator 2)")
+    _add_membership(db, operator, org, role=Role.RISK_ANALYST)
+    kb_id = _real_kb_version_id(db)
+    risk_model_ids = _all_real_risk_model_ids(db, kb_id)
+    assessment = _make_approved_assessment(client, db, org, operator, kb_id, risk_model_ids)
+
+    _throwaway_org, ciso = _make_org_and_user(db, "QUAN-38 test org (simulate ciso allowed)")
+    _add_membership(db, ciso, org, role=Role.CISO)
+
+    resp = client.post(f"/api/assessments/{assessment.id}/simulate", headers=_auth_headers(ciso))
+    assert resp.status_code == 200, resp.text
+    assert db.query(SimulationRun).filter(SimulationRun.assessment_id == assessment.id).count() == 1
+
+
 def test_simulate_not_found_returns_404(client, db):
     org, user = _make_org_and_user(db, "QUAN-15 Phase 3 not-found test org")
     _add_membership(db, user, org)
@@ -216,6 +255,27 @@ def test_read_latest_simulation_matches_what_post_just_created(client, db):
     assert fetched["p95"] == posted["p95"]
     assert fetched["p99"] == posted["p99"]
     assert fetched["scenario_results"] == posted["scenario_results"]
+
+
+@pytest.mark.parametrize("role", [Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR])
+def test_read_latest_simulation_all_four_roles_succeed(client, db, role):
+    """QUAN-38 policy: GET /simulations/latest is a read endpoint, allowed
+    for all four roles including EXECUTIVE -- the headline loss numbers
+    are the most executive-relevant output in the system."""
+    org, operator = _make_org_and_user(db, f"QUAN-38 test org (GET sim {role.value} setup operator)")
+    _add_membership(db, operator, org, role=Role.RISK_ANALYST)
+    kb_id = _real_kb_version_id(db)
+    risk_model_ids = _all_real_risk_model_ids(db, kb_id)
+    assessment = _make_approved_assessment(client, db, org, operator, kb_id, risk_model_ids)
+
+    post_resp = client.post(f"/api/assessments/{assessment.id}/simulate", headers=_auth_headers(operator))
+    assert post_resp.status_code == 200, post_resp.text
+
+    _throwaway_org, reader = _make_org_and_user(db, f"QUAN-38 test org (GET sim {role.value} reader)")
+    _add_membership(db, reader, org, role=role)
+
+    resp = client.get(f"/api/assessments/{assessment.id}/simulations/latest", headers=_auth_headers(reader))
+    assert resp.status_code == 200, resp.text
 
 
 def test_read_latest_simulation_returns_second_run_after_rerun(client, db):

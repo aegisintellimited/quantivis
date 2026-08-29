@@ -102,8 +102,8 @@ def _make_org_and_user(db, org_name):
     return org, user
 
 
-def _add_membership(db, user, org):
-    db.add(OrganisationMembership(id=uuid.uuid4(), user_id=user.id, organisation_id=org.id, role=Role.RISK_ANALYST))
+def _add_membership(db, user, org, role=Role.RISK_ANALYST):
+    db.add(OrganisationMembership(id=uuid.uuid4(), user_id=user.id, organisation_id=org.id, role=role))
     db.commit()
 
 
@@ -325,6 +325,50 @@ def test_calibrate_already_calibrated_returns_409(client, db):
         _cleanup_assessment(db, assessment.id)
 
 
+# --- POST /api/assessments/{id}/calibrate -- QUAN-38 role authorization --
+
+def test_calibrate_executive_role_forbidden_no_side_effects(client, db):
+    """QUAN-38 policy: calibrate is a mutating/operator action -- EXECUTIVE
+    is a read/consumer role and must not be able to trigger it."""
+    org, user = _make_org_and_user(db, "QUAN-38 test org (calibrate executive forbidden)")
+    _add_membership(db, user, org, role=Role.EXECUTIVE)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id])
+    try:
+        resp = client.post(f"/api/assessments/{assessment.id}/calibrate", headers=_auth_headers(user))
+        assert resp.status_code == 403
+        body = resp.json()
+        assert body == {"detail": "You do not have permission to perform this action."}
+        # no role enumeration in the response
+        assert "executive" not in str(body).lower()
+        assert "risk_analyst" not in str(body).lower()
+        assert "ciso" not in str(body).lower()
+        assert "administrator" not in str(body).lower()
+
+        db.refresh(assessment)
+        assert assessment.status == "draft"
+        assert db.query(CalibratedScenario).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_calibrate_ciso_role_succeeds(client, db):
+    """QUAN-38 policy: CISO is an allowed operator role for calibrate."""
+    org, user = _make_org_and_user(db, "QUAN-38 test org (calibrate ciso allowed)")
+    _add_membership(db, user, org, role=Role.CISO)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id])
+    try:
+        resp = client.post(f"/api/assessments/{assessment.id}/calibrate", headers=_auth_headers(user))
+        assert resp.status_code == 200
+        scenario = db.query(CalibratedScenario).filter_by(assessment_id=assessment.id).one()
+        assert scenario.risk_model_id == ddos_id
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
 def test_calibrate_not_found(client, db):
     org, user = _make_org_and_user(db, "QUAN-37 test org (POST 404)")
     _add_membership(db, user, org)
@@ -449,6 +493,79 @@ def test_review_non_member_forbidden_no_side_effects(client, db):
         db.refresh(assessment)
         assert assessment.status == "calibrated"  # untouched
         assert db.query(CalibrationReview).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+# --- POST /api/assessments/{id}/reviews -- QUAN-38 role authorization ----
+
+def test_review_executive_role_forbidden_no_side_effects(client, db):
+    """QUAN-38 policy: reviews (approve/reject) is a mutating/operator
+    action -- EXECUTIVE must not be able to submit a review decision."""
+    org, user = _make_org_and_user(db, "QUAN-38 test org (review executive forbidden)")
+    _add_membership(db, user, org, role=Role.EXECUTIVE)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id], status="calibrated")
+    try:
+        resp = client.post(
+            f"/api/assessments/{assessment.id}/reviews",
+            headers=_auth_headers(user),
+            json={"status": "approved"},
+        )
+        assert resp.status_code == 403
+        body = resp.json()
+        assert body == {"detail": "You do not have permission to perform this action."}
+        assert "executive" not in str(body).lower()
+
+        db.refresh(assessment)
+        assert assessment.status == "calibrated"  # untouched
+        assert db.query(CalibrationReview).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_review_ciso_role_succeeds(client, db):
+    """QUAN-38 policy, and the explicit governance decision from ADR-006:
+    CISO is one of the two named legitimate reviewers."""
+    org, user = _make_org_and_user(db, "QUAN-38 test org (review ciso allowed)")
+    _add_membership(db, user, org, role=Role.CISO)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id], status="calibrated")
+    try:
+        resp = client.post(
+            f"/api/assessments/{assessment.id}/reviews",
+            headers=_auth_headers(user),
+            json={"status": "approved"},
+        )
+        assert resp.status_code == 200
+        db.refresh(assessment)
+        assert assessment.status == "approved"
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_review_risk_analyst_role_succeeds_governance_decision(client, db):
+    """Explicit governance decision (QUAN-38, grounded in ADR-006's own
+    text: "the one place a Risk Analyst or CISO catches a bad
+    calibration") -- RISK_ANALYST is deliberately allowed to
+    approve/reject, not just CISO. This is intentional, not an
+    oversight to be silently narrowed later."""
+    org, user = _make_org_and_user(db, "QUAN-38 test org (review risk_analyst allowed)")
+    _add_membership(db, user, org, role=Role.RISK_ANALYST)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id], status="calibrated")
+    try:
+        resp = client.post(
+            f"/api/assessments/{assessment.id}/reviews",
+            headers=_auth_headers(user),
+            json={"status": "approved"},
+        )
+        assert resp.status_code == 200
+        db.refresh(assessment)
+        assert assessment.status == "approved"
     finally:
         _cleanup_assessment(db, assessment.id)
 
@@ -622,6 +739,30 @@ def test_read_calibration_non_member_forbidden_no_data_leak(client, db):
         body = resp.json()
         assert set(body.keys()) == {"detail"}
         assert "scenarios" not in body
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+@pytest.mark.parametrize("role", [Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR])
+def test_read_calibration_all_four_roles_succeed(client, db, role):
+    """QUAN-38 policy: GET /calibration is a read endpoint, allowed for
+    all four roles including EXECUTIVE -- per ADR-006, hiding FAIR
+    detail from an Executive view is a UI progressive-disclosure
+    decision, not an API-layer gate."""
+    org, calibrator = _make_org_and_user(db, f"QUAN-38 test org (GET calib {role.value} allowed)")
+    _add_membership(db, calibrator, org, role=Role.RISK_ANALYST)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, calibrator, kb_id, [ddos_id])
+    try:
+        calib = client.post(f"/api/assessments/{assessment.id}/calibrate", headers=_auth_headers(calibrator))
+        assert calib.status_code == 200
+
+        _org2, reader = _make_org_and_user(db, f"QUAN-38 test org (GET calib {role.value} reader)")
+        _add_membership(db, reader, org, role=role)
+
+        resp = client.get(f"/api/assessments/{assessment.id}/calibration", headers=_auth_headers(reader))
+        assert resp.status_code == 200, resp.text
     finally:
         _cleanup_assessment(db, assessment.id)
 
