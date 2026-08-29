@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 
 import { fetchAssessmentCalibration } from "../api/assessments";
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
-import { CalibrationDump } from "../components/CalibrationDump";
+import { CalibrationResult } from "../components/CalibrationResult";
 import { ErrorState, LoadingState } from "../components/QueryState";
 
 export function AssessmentReviewPage() {
@@ -28,5 +28,5 @@ export function AssessmentReviewPage() {
     return null;
   }
 
-  return <CalibrationDump calibration={data} />;
+  return <CalibrationResult calibration={data} />;
 }
