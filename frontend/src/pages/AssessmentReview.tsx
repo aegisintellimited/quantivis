@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 
-import { fetchAssessmentCalibration } from "../api/assessments";
+import { fetchAssessment, fetchAssessmentCalibration } from "../api/assessments";
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { CalibrationResult } from "../components/CalibrationResult";
 import { ErrorState, LoadingState } from "../components/QueryState";
@@ -12,9 +12,31 @@ import { ReviewDecisionPanel } from "../components/ReviewDecisionPanel";
  * CalibrationResult content. The persisted status from the (refetched)
  * GET /calibration response is always what decides what renders here --
  * never a value this page sets locally after a mutation.
+ *
+ * QUAN-12 addition: fetches the bare assessment (GET /assessments/{id})
+ * independently of the calibration detail, specifically so a "no
+ * calibration exists yet" 404 (a never-calibrated draft) can be told
+ * apart from every other 404/403 WITHOUT string-matching on the error's
+ * detail text -- api/errors.ts's own docstring explicitly rules that out
+ * ("that requires a backend/API contract change providing a machine-
+ * readable error code, not a frontend string match"). Both endpoints
+ * share the exact same _load_assessment_for_user existence/membership
+ * check, so if the bare assessment fetch SUCCEEDS while the calibration
+ * fetch 404s, that 404 can only be NoCalibrationExistsError -- a
+ * structural inference from which request failed, not text parsing.
+ * A rejected-then-back-to-draft assessment is NOT this case: rejection
+ * never deletes calibration data, so its calibration fetch still
+ * succeeds (200, status: "draft" in the body) -- unchanged from before.
  */
 export function AssessmentReviewPage() {
   const { id } = useParams<{ id: string }>();
+
+  const assessmentQuery = useQuery({
+    queryKey: ["assessment", id],
+    queryFn: () => fetchAssessment(id as string),
+    enabled: Boolean(id),
+    retry: queryRetryPolicy,
+  });
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["assessmentCalibration", id],
@@ -23,12 +45,34 @@ export function AssessmentReviewPage() {
     retry: queryRetryPolicy,
   });
 
-  if (isLoading) {
+  if (assessmentQuery.isLoading || isLoading) {
     return <LoadingState />;
   }
 
+  if (assessmentQuery.error) {
+    return <ErrorState error={classifyApiError(assessmentQuery.error)} />;
+  }
+
   if (error) {
-    return <ErrorState error={classifyApiError(error)} />;
+    const classified = classifyApiError(error);
+    if (assessmentQuery.data && classified.kind === "NOT_FOUND") {
+      return (
+        <div className="rounded-xl border border-white/10 bg-surface-raised p-4 text-sm text-slate-200">
+          <p className="font-medium text-slate-100">Not yet calibrated</p>
+          <p className="mt-1">
+            This assessment hasn't been calibrated yet. Answer the control maturity questionnaire, then calibrate,
+            to see the FAIR calibration detail here.
+          </p>
+          <Link
+            to={`/assessments/${assessmentQuery.data.id}/questionnaire`}
+            className="mt-3 inline-block rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+          >
+            Go to questionnaire
+          </Link>
+        </div>
+      );
+    }
+    return <ErrorState error={classified} />;
   }
 
   if (!data) {

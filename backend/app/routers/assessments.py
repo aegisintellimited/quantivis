@@ -10,18 +10,22 @@ detail read. Not in scope: any Review Gate UI.
 Authorization: organisation-membership (_load_assessment_for_user) is
 the base layer for every endpoint here. QUAN-38 adds a second, explicit
 role layer on top of it for calibrate/reviews/simulate/simulations/
-calibration -- create_assessment and the bare read_assessment stay
-membership-only, unchanged. Mutating/operator endpoints (calibrate,
-reviews, simulate) require RISK_ANALYST, CISO, or ADMINISTRATOR --
-EXECUTIVE is a read/consumer role, not a pipeline operator. Read
-endpoints (calibration, simulations/latest) allow all four roles,
-including EXECUTIVE, per ADR-006's own framing: hiding FAIR/simulation
-detail from an Executive view is a UI progressive-disclosure decision,
-not an API-layer gate. Approving/rejecting a review explicitly allows
-RISK_ANALYST as well as CISO -- ADR-006 names both as legitimate
-reviewers ("the one place a Risk Analyst or CISO catches a bad
-calibration"); this is a deliberate governance decision, not an
-oversight, and must not be silently narrowed to CISO-only.
+calibration/controls/control-responses -- create_assessment and the
+bare read_assessment stay membership-only, unchanged. Mutating/operator
+endpoints (calibrate, reviews, simulate, control-responses) require
+RISK_ANALYST, CISO, or ADMINISTRATOR -- EXECUTIVE is a read/consumer
+role, not a pipeline operator. Read endpoints (calibration,
+simulations/latest) allow all four roles, including EXECUTIVE, per
+ADR-006's own framing: hiding FAIR/simulation detail from an Executive
+view is a UI progressive-disclosure decision, not an API-layer gate.
+The controls GET is deliberately NOT in that same "open to Executive"
+group (QUAN-12): unlike calibration/simulation results, it exposes a
+blank input form to be answered, not a computed result to be
+consumed -- same operator tier as its own PUT. Approving/rejecting a
+review explicitly allows RISK_ANALYST as well as CISO -- ADR-006 names
+both as legitimate reviewers ("the one place a Risk Analyst or CISO
+catches a bad calibration"); this is a deliberate governance decision,
+not an oversight, and must not be silently narrowed to CISO-only.
 """
 import logging
 import uuid
@@ -45,8 +49,16 @@ from app.database import get_db
 from app.deps import get_current_user
 from app.knowledge_models import KnowledgeBaseVersion, RiskModel
 from app.models import Organisation, Role, User
+from app.questionnaire import (
+    AssessmentNotDraftError as QuestionnaireNotDraftError,
+    ControlOut,
+    DuplicateControlCodeError,
+    UnknownControlCodeError,
+    list_assessment_controls,
+    submit_control_responses,
+)
 from app.review_gate import AssessmentNotReadyForReviewError, submit_review
-from app.schemas import AssessmentCreateIn, AssessmentOut, ReviewDecisionIn
+from app.schemas import AssessmentCreateIn, AssessmentOut, ControlResponsesIn, ReviewDecisionIn
 from app.simulation_engine import (
     AssessmentNotApprovedError,
     SimulationEngineError,
@@ -147,6 +159,45 @@ def read_assessment(
     db: Session = Depends(get_db),
 ):
     return _load_assessment_for_user(assessment_id, user, db)
+
+
+@router.get("/{assessment_id}/controls", response_model=list[ControlOut])
+def read_assessment_controls(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-12: the real 10 Control rows for this assessment's pinned
+    knowledge base version, each with its currently-answered maturity
+    level (if any) so the questionnaire can pre-fill on load."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.ADMINISTRATOR)
+
+    return list_assessment_controls(db, assessment)
+
+
+@router.put("/{assessment_id}/control-responses", response_model=list[ControlOut])
+def write_assessment_control_responses(
+    assessment_id: uuid.UUID,
+    payload: ControlResponsesIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-12: submits (a subset of) the questionnaire's answers.
+    Per-control upsert -- only the control_codes in this request are
+    touched; a prior answer for a control not included here is left
+    untouched, supporting partial/incremental submission. Only
+    permitted while the assessment is draft, mirroring
+    calibration_engine.py's own recalibration precondition."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.ADMINISTRATOR)
+
+    try:
+        return submit_control_responses(db, assessment, payload)
+    except QuestionnaireNotDraftError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except (DuplicateControlCodeError, UnknownControlCodeError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
 
 
 @router.post("/{assessment_id}/calibrate", response_model=AssessmentOut)

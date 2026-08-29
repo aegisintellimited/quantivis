@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.assessment_models import (
     Assessment,
+    AssessmentControlResponse,
     AssessmentRiskModelSelection,
     CalibratedCascadeRule,
     CalibratedCorrelation,
@@ -262,6 +263,258 @@ def test_get_assessment_not_found(client, db):
     _add_membership(db, user, org)
     resp = client.get(f"/api/assessments/{uuid.uuid4()}", headers=_auth_headers(user))
     assert resp.status_code == 404
+
+
+# --- GET /api/assessments/{id}/controls, PUT .../control-responses (QUAN-12) --
+
+REAL_CONTROL_CODES = {
+    "edr", "incident_response_plan", "mdr", "mfa", "offline_immutable_backups",
+    "pam", "secure_email_gateway", "security_awareness_training", "siem", "waf",
+}
+
+
+def test_controls_member_succeeds(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (GET controls member)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+    try:
+        resp = client.get(f"/api/assessments/{assessment.id}/controls", headers=_auth_headers(user))
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert {c["code"] for c in body} == REAL_CONTROL_CODES
+        assert all(c["current_maturity_level"] is None for c in body)
+        assert all(c["name"] for c in body)
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_controls_non_member_forbidden_no_data_leak(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (GET controls owner)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+
+    _other_org, outsider = _make_org_and_user(db, "QUAN-12 test org (GET controls outsider)")
+    try:
+        resp = client.get(f"/api/assessments/{assessment.id}/controls", headers=_auth_headers(outsider))
+        assert resp.status_code == 403
+        assert set(resp.json().keys()) == {"detail"}
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_controls_executive_role_forbidden(client, db):
+    """QUAN-38 policy, QUAN-12 investigation's own recommendation:
+    unlike the calibration/simulation read endpoints, this GET exposes a
+    blank input form, not a computed result -- EXECUTIVE is excluded
+    from this GET too, not just the PUT."""
+    org, user = _make_org_and_user(db, "QUAN-12 test org (GET controls executive)")
+    _add_membership(db, user, org, role=Role.EXECUTIVE)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+    try:
+        resp = client.get(f"/api/assessments/{assessment.id}/controls", headers=_auth_headers(user))
+        assert resp.status_code == 403
+        assert resp.json() == {"detail": "You do not have permission to perform this action."}
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_control_responses_put_succeeds_and_persists(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (PUT succeeds)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+    try:
+        resp = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "mfa", "maturity_level": "basic"}]},
+            headers=_auth_headers(user),
+        )
+        assert resp.status_code == 200, resp.text
+        by_code = {c["code"]: c["current_maturity_level"] for c in resp.json()}
+        assert by_code["mfa"] == "basic"
+
+        row = db.query(AssessmentControlResponse).filter_by(assessment_id=assessment.id, control_code="mfa").one()
+        assert row.maturity_level == "basic"
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_control_responses_put_resubmission_replaces_not_duplicates(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (PUT resubmit)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+    try:
+        first = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "mfa", "maturity_level": "basic"}]},
+            headers=_auth_headers(user),
+        )
+        assert first.status_code == 200
+
+        second = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "mfa", "maturity_level": "advanced"}]},
+            headers=_auth_headers(user),
+        )
+        assert second.status_code == 200
+
+        rows = db.query(AssessmentControlResponse).filter_by(assessment_id=assessment.id, control_code="mfa").all()
+        assert len(rows) == 1
+        assert rows[0].maturity_level == "advanced"
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_control_responses_put_non_member_forbidden_no_side_effects(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (PUT owner)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+
+    _other_org, outsider = _make_org_and_user(db, "QUAN-12 test org (PUT outsider)")
+    try:
+        resp = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "mfa", "maturity_level": "basic"}]},
+            headers=_auth_headers(outsider),
+        )
+        assert resp.status_code == 403
+        assert db.query(AssessmentControlResponse).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_control_responses_put_executive_role_forbidden_no_side_effects(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (PUT executive)")
+    _add_membership(db, user, org, role=Role.EXECUTIVE)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+    try:
+        resp = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "mfa", "maturity_level": "basic"}]},
+            headers=_auth_headers(user),
+        )
+        assert resp.status_code == 403
+        assert resp.json() == {"detail": "You do not have permission to perform this action."}
+        assert db.query(AssessmentControlResponse).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_control_responses_put_ciso_role_succeeds(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (PUT ciso)")
+    _add_membership(db, user, org, role=Role.CISO)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+    try:
+        resp = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "mfa", "maturity_level": "basic"}]},
+            headers=_auth_headers(user),
+        )
+        assert resp.status_code == 200, resp.text
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_control_responses_put_non_draft_returns_409_no_side_effects(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (PUT non-draft)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id])
+    try:
+        calib = client.post(f"/api/assessments/{assessment.id}/calibrate", headers=_auth_headers(user))
+        assert calib.status_code == 200
+
+        resp = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "mfa", "maturity_level": "basic"}]},
+            headers=_auth_headers(user),
+        )
+        assert resp.status_code == 409, resp.text
+        assert "draft" in resp.json()["detail"]
+        assert db.query(AssessmentControlResponse).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_control_responses_put_unknown_control_code_returns_422_no_side_effects(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (PUT unknown code)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+    try:
+        resp = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "not_a_real_control", "maturity_level": "basic"}]},
+            headers=_auth_headers(user),
+        )
+        assert resp.status_code == 422, resp.text
+        assert db.query(AssessmentControlResponse).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_control_responses_put_invalid_maturity_level_returns_422(client, db):
+    org, user = _make_org_and_user(db, "QUAN-12 test org (PUT invalid level)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id, [])
+    try:
+        resp = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "mfa", "maturity_level": "expert"}]},
+            headers=_auth_headers(user),
+        )
+        assert resp.status_code == 422, resp.text
+        assert db.query(AssessmentControlResponse).filter_by(assessment_id=assessment.id).count() == 0
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_calibration_picks_up_real_explicit_answers_via_real_http(client, db):
+    """THE proof this whole ticket exists for -- closing QUAN-42's
+    long-standing gap. Real HTTP, start to finish: submit a real
+    explicit answer for one of ransomware/primary_loss_ml's real 5
+    contributing controls (siem), calibrate for real, then read the
+    real persisted calibration detail and confirm siem's answer_source
+    is "explicit" while the other 4 (never answered) are still
+    "defaulted_unanswered" -- not a synthetic prop, the actual pipeline."""
+    org, user = _make_org_and_user(db, "QUAN-12 test org (explicit answers)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    ransomware_id = _real_risk_model_id(db, "ransomware")
+    assessment = _make_assessment(db, org, user, kb_id, [ransomware_id])
+    try:
+        put_resp = client.put(
+            f"/api/assessments/{assessment.id}/control-responses",
+            json={"responses": [{"control_code": "siem", "maturity_level": "advanced"}]},
+            headers=_auth_headers(user),
+        )
+        assert put_resp.status_code == 200, put_resp.text
+
+        calib_resp = client.post(f"/api/assessments/{assessment.id}/calibrate", headers=_auth_headers(user))
+        assert calib_resp.status_code == 200, calib_resp.text
+
+        detail_resp = client.get(f"/api/assessments/{assessment.id}/calibration", headers=_auth_headers(user))
+        assert detail_resp.status_code == 200, detail_resp.text
+        body = detail_resp.json()
+
+        ransomware = next(s for s in body["scenarios"] if s["code"] == "ransomware")
+        primary_loss = next(p for p in ransomware["parameters"] if p["target_parameter"] == "primary_loss")
+        by_control = {r["control_code"]: r["answer_source"] for r in primary_loss["contributing_rules"]}
+
+        assert by_control["siem"] == "explicit"
+        for other_code in ("edr", "incident_response_plan", "mdr", "offline_immutable_backups"):
+            assert by_control[other_code] == "defaulted_unanswered"
+    finally:
+        _cleanup_assessment(db, assessment.id)
 
 
 # --- POST /api/assessments/{id}/calibrate ---------------------------------

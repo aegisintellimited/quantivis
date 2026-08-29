@@ -99,3 +99,8 @@ export async function submitReview(assessmentId: string, decision: ReviewDecisio
   const { data } = await apiClient.post(`/api/assessments/${assessmentId}/reviews`, decision);
   return data as AssessmentOut;
 }
+
+export async function fetchAssessment(assessmentId: string): Promise<AssessmentOut> {
+  const { data } = await apiClient.get(`/api/assessments/${assessmentId}`);
+  return data as AssessmentOut;
+}

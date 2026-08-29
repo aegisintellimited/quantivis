@@ -86,3 +86,14 @@ class AssessmentCreateIn(BaseModel):
 class ReviewDecisionIn(BaseModel):
     status: Literal["approved", "rejected"]
     notes: str | None = None
+
+
+# --- Control Maturity Questionnaire (QUAN-12) ---
+
+class ControlResponseIn(BaseModel):
+    control_code: str
+    maturity_level: Literal["not_implemented", "basic", "intermediate", "advanced"]
+
+
+class ControlResponsesIn(BaseModel):
+    responses: list[ControlResponseIn]

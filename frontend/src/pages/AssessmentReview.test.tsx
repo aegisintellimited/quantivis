@@ -3,6 +3,7 @@ import "../test/dialogPolyfill";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { randomUUID } from "node:crypto";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -252,7 +253,7 @@ describe("AssessmentReviewPage", () => {
     });
   });
 
-  it("shows the NOT_FOUND error for an uncalibrated (draft) assessment", async () => {
+  it("QUAN-12: shows a neutral 'not yet calibrated' state with a questionnaire link for an uncalibrated (draft) assessment, not a bare 404 error", async () => {
     const user = await seedRegisteredUser("uncalibrated");
     trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
     const assessmentId = await seedDraftAssessment(user);
@@ -263,8 +264,28 @@ describe("AssessmentReviewPage", () => {
     renderPage(assessmentId);
 
     await waitFor(() => {
-      expect(screen.getByText("No calibration exists for this assessment.")).toBeInTheDocument();
+      expect(screen.getByText("Not yet calibrated")).toBeInTheDocument();
     });
+    // Not the old bare error state -- a real link toward the actual next step.
+    expect(screen.queryByText("No calibration exists for this assessment.")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to questionnaire" })).toHaveAttribute(
+      "href",
+      `/assessments/${assessmentId}/questionnaire`
+    );
+  });
+
+  it("QUAN-12: still shows a genuine 404 (not the questionnaire link) for a nonexistent assessment id", async () => {
+    const user = await seedRegisteredUser("not-found-review");
+    trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+
+    localStorage.setItem("aeg8_token", user.token);
+
+    renderPage(randomUUID());
+
+    await waitFor(() => {
+      expect(screen.getByText("Assessment not found.")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Not yet calibrated")).not.toBeInTheDocument();
   });
 
   describe("QUAN-14 Phase 6: review decision workflow (real HTTP, no mocking)", () => {
