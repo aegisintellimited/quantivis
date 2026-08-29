@@ -1,13 +1,14 @@
 import type { AssessmentCalibrationOut } from "../api/assessments";
 import { ScenarioCard } from "./ScenarioCard";
+import { ScenarioRelationships } from "./ScenarioRelationships";
 
 /**
- * QUAN-14 Phase 3: replaces the Phase 2 raw CalibrationDump with
- * styled, reviewer-facing presentation of scenario-level FAIR values.
- * Cascades and correlations are deliberately left exactly as Phase 2
- * built them (raw, unstyled) -- real cascade/correlation UI is a later
- * phase; this phase does not build it and does not hide the data
- * either.
+ * QUAN-14 Phase 3/5: replaces the Phase 2 raw CalibrationDump with
+ * styled, reviewer-facing presentation of scenario-level FAIR values,
+ * plus (Phase 5) real presentation of cascades/correlations via
+ * ScenarioRelationships -- kept as its own section after all
+ * ScenarioCards, never nested inside one, so it stays visually and
+ * semantically separate from organisation-specific control calibration.
  */
 
 export function CalibrationResult({ calibration }: { calibration: AssessmentCalibrationOut }) {
@@ -23,27 +24,7 @@ export function CalibrationResult({ calibration }: { calibration: AssessmentCali
         ))}
       </div>
 
-      <div>
-        <h3>Cascades</h3>
-        <ul>
-          {calibration.cascades.map((cascade) => (
-            <li key={`${cascade.trigger_risk_model_code}-${cascade.affected_risk_model_code}`}>
-              {cascade.trigger_risk_model_code} -&gt; {cascade.affected_risk_model_code}: uplift {cascade.uplift}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div>
-        <h3>Correlations</h3>
-        <ul>
-          {calibration.correlations.map((correlation) => (
-            <li key={`${correlation.scenario_a_code}-${correlation.scenario_b_code}`}>
-              {correlation.scenario_a_code} &amp; {correlation.scenario_b_code}: {correlation.coefficient}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <ScenarioRelationships calibration={calibration} />
     </div>
   );
 }

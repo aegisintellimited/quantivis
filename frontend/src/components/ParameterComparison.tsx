@@ -1,5 +1,6 @@
 import type { MinMlMaxValueOut, ParameterOut, ScalarValueOut } from "../api/assessments";
 import { isScalarValue } from "../api/assessments";
+import { CompoundingIndicator } from "./CompoundingIndicator";
 import { ContributingRule } from "./ContributingRule";
 import { ResidualExposureFraction } from "./ResidualExposureFraction";
 
@@ -60,6 +61,11 @@ export function ParameterComparison({ parameter }: { parameter: ParameterOut }) 
 
       <ResidualExposureFraction
         targetParameter={parameter.target_parameter}
+        residualExposureFraction={parameter.residual_exposure_fraction}
+        contributingRuleCount={parameter.contributing_rules.length}
+      />
+
+      <CompoundingIndicator
         residualExposureFraction={parameter.residual_exposure_fraction}
         contributingRuleCount={parameter.contributing_rules.length}
       />

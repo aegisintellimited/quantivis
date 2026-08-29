@@ -36,6 +36,18 @@ import { AssessmentReviewPage } from "./AssessmentReview";
  * an accepted, explicitly-logged gap, not a silent one: the "explicit"
  * state's exact wording/treatment is proven instead by the synthetic
  * ContributingRule.test.tsx unit tests.
+ *
+ * QUAN-14 Phase 5 note: for the same reason, residual_exposure_fraction
+ * is always 1.0 in this fixture, so the Critical compounding tier
+ * (fraction <= 0.10) is not reachable here either -- covered instead by
+ * CompoundingIndicator.test.tsx's synthetic tests. Warning IS reachable
+ * with real data via the rule-count trigger alone: ransomware's
+ * primary_loss (5 rules) qualifies for Warning even at fraction 1.0.
+ * Informational (ransomware's vulnerability, 3 rules) and the below-
+ * floor case (ransomware's tef, 1 rule) are also real and asserted here.
+ * A fully-calibrated assessment (all 8 real risk models) has exactly 4
+ * real cascade rows and 28 real correlation rows, confirmed directly
+ * against Postgres before writing this test.
  */
 
 let cleanupTasks: Array<() => Promise<void>> = [];
@@ -106,11 +118,22 @@ describe("AssessmentReviewPage", () => {
     expect(vulnerabilitySection).not.toBeNull();
     expect(within(vulnerabilitySection).getAllByText("0.1").length).toBeGreaterThan(0);
 
+    // Phase 5: Informational tier -- 3 real contributing rules, fraction
+    // 1.0 -- neutral text, no "Compounding note" alarm treatment.
+    expect(within(vulnerabilitySection).getByText("Combined effect of 3 contributing controls.")).toBeInTheDocument();
+    expect(within(vulnerabilitySection).queryByText("Compounding note")).not.toBeInTheDocument();
+
     // 4/5. TEF and Primary Loss render min/ml/max, never flattened.
     const tefSection = within(ransomware).getByText("TEF").closest("div") as HTMLElement;
     expect(within(tefSection).getAllByText("min").length).toBeGreaterThan(0);
     expect(within(tefSection).getAllByText("ml").length).toBeGreaterThan(0);
     expect(within(tefSection).getAllByText("max").length).toBeGreaterThan(0);
+
+    // Phase 5: below the 2-rule floor -- ransomware's TEF has exactly 1
+    // real contributing rule (secure_email_gateway), so no compounding
+    // indicator of any kind should render.
+    expect(within(tefSection).queryByText(/Combined effect of/)).not.toBeInTheDocument();
+    expect(within(tefSection).queryByText("Compounding note")).not.toBeInTheDocument();
 
     // 12. Passthrough/reference values render once, clearly not presented
     // as a calibrated adjustment.
@@ -139,6 +162,18 @@ describe("AssessmentReviewPage", () => {
     // affordance exists per rule that evidence can be expanded.
     expect(within(primaryLossSection).getAllByRole("button", { name: "Show rationale & source" })).toHaveLength(5);
 
+    // Phase 5: Warning tier -- 5 real contributing rules triggers Warning
+    // via the rule-count threshold alone, even though fraction is 1.0
+    // (never answered) -- this is the real ransomware/primary_loss case.
+    expect(within(primaryLossSection).getByText("Compounding note")).toBeInTheDocument();
+    expect(
+      within(primaryLossSection).getByText(
+        "This calibration reflects the combined multiplicative effect of 5 controls. Multiplicative compounding is a modelling assumption and may overstate combined benefit where controls have overlapping effects."
+      )
+    ).toBeInTheDocument();
+    expect(within(primaryLossSection).queryByText("Compounding note (high impact)")).not.toBeInTheDocument();
+    expect(within(primaryLossSection).queryByText(/is wrong/i)).not.toBeInTheDocument();
+
     // 13/15. ddos's vulnerability and TEF have ZERO applicable controls at
     // the Knowledge Base level (confirmed against real Postgres) --
     // rendered as the expected "no applicable controls" state, not an
@@ -150,10 +185,44 @@ describe("AssessmentReviewPage", () => {
     expect(ddosNoControlNotes.length).toBeGreaterThanOrEqual(2); // vulnerability AND tef
     expect(within(ddos).queryByRole("alert")).not.toBeInTheDocument();
 
-    // Cascades/correlations remain, exactly as Phase 2 built them (raw,
-    // unstyled) -- not hidden, not replaced with real UI this phase.
-    expect(screen.getByText("Cascades")).toBeInTheDocument();
-    expect(screen.getByText("Correlations")).toBeInTheDocument();
+    // Phase 5: Scenario Relationships -- real, styled presentation,
+    // resolved to scenario names (not raw codes), kept structurally
+    // separate from the per-scenario calibration above it.
+    const relationshipsHeading = screen.getByRole("heading", { level: 3, name: /Scenario Relationships/ });
+    expect(
+      screen.getByText("(defined by the Knowledge Base — not affected by your organisation's controls)")
+    ).toBeInTheDocument();
+    const relationshipsSection = relationshipsHeading.closest("div") as HTMLElement;
+
+    // Never nested inside a ScenarioCard -- confirms structural
+    // separation from organisation-specific control calibration.
+    expect(within(ransomware).queryByText(/Scenario Relationships/)).not.toBeInTheDocument();
+    expect(within(ddos).queryByText(/Scenario Relationships/)).not.toBeInTheDocument();
+
+    // Real counts confirmed against Postgres before writing this test:
+    // a fully-selected assessment (all 8 real risk models) always
+    // produces exactly 4 cascade rows and 28 correlation rows.
+    const cascadesHeading = within(relationshipsSection).getByRole("heading", { level: 4, name: "Cascades" });
+    const cascadesList = cascadesHeading.nextElementSibling as HTMLElement;
+    expect(within(cascadesList).getAllByRole("listitem")).toHaveLength(4);
+
+    const correlationsHeading = within(relationshipsSection).getByRole("heading", { level: 4, name: "Correlations" });
+    const correlationsList = correlationsHeading.nextElementSibling as HTMLElement;
+    expect(within(correlationsList).getAllByRole("listitem")).toHaveLength(28);
+
+    // Real cascade row, names resolved -- not raw risk-model codes.
+    // ransomware -> core_banking_outage, uplift 0.4, confirmed against
+    // Postgres before writing this test.
+    const cascadeRows = within(cascadesList).getAllByRole("listitem");
+    const ransomwareCascadeRow = cascadeRows.find(
+      (row) =>
+        row.textContent?.includes("Ransomware / destructive malware") &&
+        row.textContent?.includes("Core banking system outage (availability)")
+    );
+    expect(ransomwareCascadeRow).toBeDefined();
+    expect(ransomwareCascadeRow?.textContent).toContain("0.4");
+    expect(within(cascadesList).queryByText("core_banking_outage")).not.toBeInTheDocument();
+    expect(within(cascadesList).queryByText("ransomware")).not.toBeInTheDocument();
   });
 
   it("shows the FORBIDDEN error for a non-member", async () => {
