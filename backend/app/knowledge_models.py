@@ -32,6 +32,17 @@ class KnowledgeBaseVersion(Base):
     is_current: Mapped[bool] = mapped_column(Boolean, default=False)
     changelog: Mapped[str | None] = mapped_column(Text, nullable=True)
 
+    # Global, organisation-agnostic FX market assumptions (QUAN-15,
+    # ADR-016) -- "Reference Model v1": Quantivis's own internally-
+    # authored starting assumption, sourced from the reference
+    # workbook's "FX Assumptions" sheet, not a live market feed, not
+    # empirically validated across multiple organisations. Nullable:
+    # populated by a separate seed script, not this migration.
+    fx_min: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    fx_ml: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    fx_max: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    base_fx: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+
 
 class RiskModel(Base):
     """
