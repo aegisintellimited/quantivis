@@ -38,6 +38,17 @@ from app.knowledge_models import KnowledgeBaseVersion, RiskModel
 from app.models import Organisation, User
 from app.review_gate import AssessmentNotReadyForReviewError, submit_review
 from app.schemas import AssessmentCreateIn, AssessmentOut, ReviewDecisionIn
+from app.simulation_engine import (
+    AssessmentNotApprovedError,
+    SimulationEngineError,
+    run_and_persist_simulation,
+)
+from app.simulation_reader import (
+    NoSimulationRunExistsError,
+    SimulationRunOut,
+    build_simulation_run_out,
+    get_latest_simulation_run,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -157,6 +168,54 @@ def submit_assessment_review(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
     return assessment
+
+
+@router.post("/{assessment_id}/simulate", response_model=SimulationRunOut)
+def simulate(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-15 Phase 3: the literal enforcement point for ADR-006's
+    Review Gate guarantee -- an assessment reaches quantivis_core only
+    from here, and only once AssessmentNotApprovedError confirms
+    assessment.status == "approved". No request body: trials/seed are
+    fixed (QUAN-15 decision 5), nothing to configure this phase.
+    Re-running appends a new, independent SimulationRun row (Phase 2's
+    proven append-only behavior) rather than replacing the prior one."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+
+    try:
+        simulation_run = run_and_persist_simulation(db, assessment.id)
+    except AssessmentNotApprovedError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except SimulationEngineError as exc:
+        # Covers run_and_persist_simulation's own "assessment does not
+        # exist" check, unreachable via this endpoint specifically
+        # (_load_assessment_for_user already 404s first) but kept as a
+        # defensive catch-all for any other SimulationEngineError, same
+        # pattern as calibrate's CalibrationError handling.
+        logger.exception("Simulation failed for assessment %s", assessment_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Simulation failed due to an unexpected error.",
+        ) from exc
+
+    return build_simulation_run_out(db, simulation_run)
+
+
+@router.get("/{assessment_id}/simulations/latest", response_model=SimulationRunOut)
+def read_latest_simulation(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+
+    try:
+        return get_latest_simulation_run(db, assessment)
+    except NoSimulationRunExistsError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.get("/{assessment_id}/calibration", response_model=AssessmentCalibrationOut)
