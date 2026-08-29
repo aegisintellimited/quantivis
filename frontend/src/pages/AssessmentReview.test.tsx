@@ -17,14 +17,25 @@ import { AssessmentReviewPage } from "./AssessmentReview";
  * QUAN-40's create-assessment endpoint auto-selects all 8 real seeded
  * risk models, and no AssessmentControlResponse is ever submitted by
  * this seeding path -- so every applicable control resolves to
- * "not_implemented" (adjustment_value 1.00). This reliably produces two
- * distinct real states from the SAME fixture, confirmed against the
- * real dev Postgres before writing these tests:
+ * "not_implemented" (adjustment_value 1.00), answer_source always
+ * "defaulted_unanswered". This reliably produces several distinct real
+ * states from the SAME fixture, confirmed against the real dev
+ * Postgres before writing these tests:
  *   - "ransomware"'s vulnerability parameter: 3 applicable controls,
  *     all unanswered (fraction 1.0, contributing_rules.length === 3).
+ *   - "ransomware"'s primary_loss parameter: the real 5-rule collision
+ *     -- edr, incident_response_plan, mdr, offline_immutable_backups,
+ *     siem (2 cited_research, 3 modelling_judgment).
  *   - "ddos"'s vulnerability and TEF parameters: ZERO applicable
  *     controls at the Knowledge Base level (fraction 1.0,
  *     contributing_rules.length === 0) -- the Section 7 state.
+ *
+ * QUAN-14 Phase 4 note: there is still no HTTP endpoint to submit an
+ * AssessmentControlResponse, so this fixture can only ever produce
+ * answer_source = "defaulted_unanswered" -- never "explicit". That's
+ * an accepted, explicitly-logged gap, not a silent one: the "explicit"
+ * state's exact wording/treatment is proven instead by the synthetic
+ * ContributingRule.test.tsx unit tests.
  */
 
 let cleanupTasks: Array<() => Promise<void>> = [];
@@ -107,9 +118,26 @@ describe("AssessmentReviewPage", () => {
     expect(within(ransomware).getByText(/not adjusted by calibration/)).toBeInTheDocument();
     expect(within(ransomware).getByText("Confidence")).toBeInTheDocument();
 
-    // 14. Non-zero contributing-rule count matches real API data (3
-    // applicable-but-unanswered controls on ransomware's vulnerability).
-    expect(within(ransomware).getByText("3 contributing controls")).toBeInTheDocument();
+    // Phase 4: the real 5-rule ransomware/primary_loss collision renders
+    // all 5 rules, no truncation -- exact control_codes and basis mix
+    // confirmed directly against Postgres before writing this test.
+    const primaryLossSection = within(ransomware).getByText("Primary Loss").closest("div") as HTMLElement;
+    const primaryLossRules = within(primaryLossSection).getAllByRole("listitem");
+    expect(primaryLossRules).toHaveLength(5);
+    for (const controlCode of ["edr", "incident_response_plan", "mdr", "offline_immutable_backups", "siem"]) {
+      expect(within(primaryLossSection).getByText(controlCode)).toBeInTheDocument();
+    }
+    // Auditable core (maturity_level, answer_source badge) visible
+    // immediately, without expanding -- none of these were ever answered.
+    expect(within(primaryLossSection).getAllByText("Not Implemented").length).toBe(5);
+    expect(within(primaryLossSection).getAllByText("Not answered (defaulted)").length).toBe(5);
+    expect(within(primaryLossSection).queryByText("Answered")).not.toBeInTheDocument();
+    // basis: equal-weight treatment for both real values in this group.
+    expect(within(primaryLossSection).getAllByText("Evidence: Cited research").length).toBe(2);
+    expect(within(primaryLossSection).getAllByText("Evidence: Quantivis judgment").length).toBe(3);
+    // rationale/source_citation collapsed by default, but a visible
+    // affordance exists per rule that evidence can be expanded.
+    expect(within(primaryLossSection).getAllByRole("button", { name: "Show rationale & source" })).toHaveLength(5);
 
     // 13/15. ddos's vulnerability and TEF have ZERO applicable controls at
     // the Knowledge Base level (confirmed against real Postgres) --

@@ -4,10 +4,14 @@ import { describe, expect, it } from "vitest";
 import { ResidualExposureFraction } from "./ResidualExposureFraction";
 
 /**
- * QUAN-14 Phase 3: pure unit tests (synthetic props, no network) pinning
- * down the exact, non-negotiable terminology wording -- fast and
- * independent of whatever real data happens to exist, complementing the
- * real-HTTP integration tests in pages/AssessmentReview.test.tsx.
+ * QUAN-14 Phase 3/4: pure unit tests (synthetic props, no network)
+ * pinning down the exact, non-negotiable terminology wording -- fast
+ * and independent of whatever real data happens to exist, complementing
+ * the real-HTTP integration tests in pages/AssessmentReview.test.tsx.
+ *
+ * Phase 4 removed the nonzero-case "{n} contributing controls" line --
+ * superseded by ContributingRule's actual rule-by-rule evidence list,
+ * rendered by ParameterComparison. The zero-case note is unchanged.
  */
 
 describe("ResidualExposureFraction", () => {
@@ -56,14 +60,9 @@ describe("ResidualExposureFraction", () => {
     expect(screen.queryByText(/real, post-adjustment probability/)).not.toBeInTheDocument();
   });
 
-  it("shows a singular contributing-control count", () => {
-    render(<ResidualExposureFraction targetParameter="tef" residualExposureFraction={0.5} contributingRuleCount={1} />);
-    expect(screen.getByText("1 contributing control")).toBeInTheDocument();
-  });
-
-  it("shows a plural contributing-control count", () => {
+  it("QUAN-14 Phase 4: shows no contributing-rule count text when rules exist -- the actual rule list is rendered by ParameterComparison/ContributingRule instead", () => {
     render(<ResidualExposureFraction targetParameter="tef" residualExposureFraction={0.5} contributingRuleCount={5} />);
-    expect(screen.getByText("5 contributing controls")).toBeInTheDocument();
+    expect(screen.queryByText(/contributing control/)).not.toBeInTheDocument();
   });
 
   it("explains the zero-contributing-rules state as a legitimate, expected outcome -- not an error", () => {

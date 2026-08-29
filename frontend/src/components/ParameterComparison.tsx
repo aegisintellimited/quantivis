@@ -1,5 +1,6 @@
 import type { MinMlMaxValueOut, ParameterOut, ScalarValueOut } from "../api/assessments";
 import { isScalarValue } from "../api/assessments";
+import { ContributingRule } from "./ContributingRule";
 import { ResidualExposureFraction } from "./ResidualExposureFraction";
 
 const PARAMETER_LABELS: Record<string, string> = {
@@ -62,6 +63,14 @@ export function ParameterComparison({ parameter }: { parameter: ParameterOut }) 
         residualExposureFraction={parameter.residual_exposure_fraction}
         contributingRuleCount={parameter.contributing_rules.length}
       />
+
+      {parameter.contributing_rules.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-2">
+          {parameter.contributing_rules.map((rule) => (
+            <ContributingRule key={rule.fair_mapping_rule_id} rule={rule} />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

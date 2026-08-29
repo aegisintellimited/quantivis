@@ -18,8 +18,12 @@
  *   It means 'the calibrated value is 25% of the reference value for
  *   that parameter'."
  *
- * The fraction and contributing-rule count are used exactly as
- * supplied by the API -- never recalculated, never re-derived.
+ * The fraction is used exactly as supplied by the API -- never
+ * recalculated, never re-derived. `contributingRuleCount` (also taken
+ * directly from the API, as `contributing_rules.length`) only decides
+ * whether the zero-applicable-controls note below applies -- the actual
+ * rule-by-rule evidence list is Phase 4's ContributingRule, rendered by
+ * ParameterComparison, not this component.
  */
 
 const VULNERABILITY_CAPTION =
@@ -47,11 +51,7 @@ export function ResidualExposureFraction({
       <p>
         Residual Exposure Fraction: <span className="font-mono text-slate-300">{displayValue}</span> — {caption}
       </p>
-      {contributingRuleCount > 0 ? (
-        <p className="mt-1">
-          {contributingRuleCount} contributing control{contributingRuleCount === 1 ? "" : "s"}
-        </p>
-      ) : (
+      {contributingRuleCount === 0 && (
         <p className="mt-1">
           No applicable controls for this parameter — the calibrated value matches the reference baseline.
         </p>
