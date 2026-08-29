@@ -73,3 +73,13 @@ export async function seedCalibratedAssessment(user: SeededUser): Promise<string
   );
   return assessmentId;
 }
+
+export async function seedApprovedAssessment(user: SeededUser): Promise<string> {
+  const assessmentId = await seedCalibratedAssessment(user);
+  await seedClient.post(
+    `/api/assessments/${assessmentId}/reviews`,
+    { status: "approved", notes: null },
+    { headers: { Authorization: `Bearer ${user.token}` } }
+  );
+  return assessmentId;
+}

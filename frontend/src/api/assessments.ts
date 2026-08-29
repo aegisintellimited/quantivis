@@ -78,3 +78,24 @@ export async function fetchAssessmentCalibration(assessmentId: string): Promise<
   const { data } = await apiClient.get(`/api/assessments/${assessmentId}/calibration`);
   return data as AssessmentCalibrationOut;
 }
+
+/**
+ * QUAN-14 Phase 6: mirrors backend/app/schemas.py's ReviewDecisionIn
+ * (status: Literal["approved","rejected"], notes: str | None = None --
+ * no length constraint of any kind, confirmed against the real schema)
+ * and the review endpoint's AssessmentOut response (id + status only).
+ */
+export interface ReviewDecisionIn {
+  status: "approved" | "rejected";
+  notes: string | null;
+}
+
+export interface AssessmentOut {
+  id: string;
+  status: string;
+}
+
+export async function submitReview(assessmentId: string, decision: ReviewDecisionIn): Promise<AssessmentOut> {
+  const { data } = await apiClient.post(`/api/assessments/${assessmentId}/reviews`, decision);
+  return data as AssessmentOut;
+}

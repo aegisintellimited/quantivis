@@ -1,9 +1,18 @@
+import "../test/dialogPolyfill";
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { seedCalibratedAssessment, seedDraftAssessment, seedRegisteredUser } from "../test/integrationSeed";
+import { apiClient } from "../api/client";
+import {
+  seedApprovedAssessment,
+  seedCalibratedAssessment,
+  seedDraftAssessment,
+  seedRegisteredUser,
+} from "../test/integrationSeed";
 import { teardownOnlyDeleteAssessment, teardownOnlyDeleteUser } from "../test/testTeardownOnlyDb";
 import { AssessmentReviewPage } from "./AssessmentReview";
 
@@ -255,6 +264,198 @@ describe("AssessmentReviewPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText("No calibration exists for this assessment.")).toBeInTheDocument();
+    });
+  });
+
+  describe("QUAN-14 Phase 6: review decision workflow (real HTTP, no mocking)", () => {
+    it("shows enabled Approve and Reject buttons for a calibrated assessment", async () => {
+      const user = await seedRegisteredUser("review-calibrated");
+      trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+      const assessmentId = await seedCalibratedAssessment(user);
+      trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+      localStorage.setItem("aeg8_token", user.token);
+      renderPage(assessmentId);
+
+      await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+
+      expect(screen.getByRole("button", { name: "Approve assessment" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Reject assessment" })).toBeEnabled();
+    });
+
+    it("approves a real calibrated assessment end-to-end, trusting the refetched backend status", async () => {
+      const user = await seedRegisteredUser("review-approve");
+      trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+      const assessmentId = await seedCalibratedAssessment(user);
+      trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+      localStorage.setItem("aeg8_token", user.token);
+      const rtlUser = userEvent.setup();
+      renderPage(assessmentId);
+
+      await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+
+      await rtlUser.click(screen.getByRole("button", { name: "Approve assessment" }));
+
+      // Exact confirmation copy.
+      expect(screen.getByText("Approve this assessment?")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "This will mark the assessment as approved. Once approved, no further review decision can be submitted from this page."
+        )
+      ).toBeInTheDocument();
+
+      await rtlUser.click(screen.getByRole("button", { name: "Approve" }));
+
+      // Persisted status, from the refetched GET /calibration -- not a
+      // locally-assumed value -- drives the next UI state.
+      await waitFor(() => expect(screen.getByText(/status: approved/i)).toBeInTheDocument());
+      expect(screen.getByText("Approved")).toBeInTheDocument();
+      expect(
+        screen.getByText("This assessment has already been approved. No further review decision can be submitted from this page.")
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Approve assessment" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reject assessment" })).not.toBeInTheDocument();
+    });
+
+    it("rejects a real calibrated assessment with a note end-to-end, showing the draft banner with retained calibration content", async () => {
+      const user = await seedRegisteredUser("review-reject-note");
+      trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+      const assessmentId = await seedCalibratedAssessment(user);
+      trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+      localStorage.setItem("aeg8_token", user.token);
+      const rtlUser = userEvent.setup();
+      renderPage(assessmentId);
+
+      await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+
+      await rtlUser.click(screen.getByRole("button", { name: "Reject assessment" }));
+
+      expect(screen.getByText("Reject this assessment?")).toBeInTheDocument();
+      expect(screen.getByText("This will return the assessment to draft so it can be recalibrated.")).toBeInTheDocument();
+      // Optional, not mandatory -- no "required" wording, no asterisk.
+      expect(screen.getByText("Reviewer note (optional)")).toBeInTheDocument();
+      expect(
+        screen.getByText("Optional, but recommended: briefly explain what needs to be reviewed or recalibrated.")
+      ).toBeInTheDocument();
+
+      await rtlUser.type(screen.getByLabelText("Reviewer note (optional)"), "Numbers look off, please recheck.");
+      await rtlUser.click(screen.getByRole("button", { name: "Reject" }));
+
+      await waitFor(() => expect(screen.getByText(/status: draft/i)).toBeInTheDocument());
+      expect(screen.getByText("Returned to draft")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "This assessment was rejected and returned to draft. The values below reflect the calibration that was reviewed and are not yet updated. Recalibration is required before this assessment can be reviewed again."
+        )
+      ).toBeInTheDocument();
+      // Retained, not hidden -- the stale calibration content is still there.
+      expect(screen.getByRole("heading", { level: 3, name: "Ransomware / destructive malware" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Approve assessment" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reject assessment" })).not.toBeInTheDocument();
+    });
+
+    it("succeeds rejecting with NO note -- the frontend must not invent a requirement the backend doesn't have", async () => {
+      const user = await seedRegisteredUser("review-reject-empty");
+      trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+      const assessmentId = await seedCalibratedAssessment(user);
+      trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+      localStorage.setItem("aeg8_token", user.token);
+      const rtlUser = userEvent.setup();
+      renderPage(assessmentId);
+
+      await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+      await rtlUser.click(screen.getByRole("button", { name: "Reject assessment" }));
+      // No note typed at all.
+      await rtlUser.click(screen.getByRole("button", { name: "Reject" }));
+
+      await waitFor(() => expect(screen.getByText(/status: draft/i)).toBeInTheDocument());
+      expect(screen.getByText("Returned to draft")).toBeInTheDocument();
+    });
+
+    it("shows the approved state and no review controls for a real already-approved assessment on fresh load", async () => {
+      const user = await seedRegisteredUser("review-preapproved");
+      trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+      const assessmentId = await seedApprovedAssessment(user);
+      trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+      localStorage.setItem("aeg8_token", user.token);
+      renderPage(assessmentId);
+
+      await waitFor(() => expect(screen.getByText(/status: approved/i)).toBeInTheDocument());
+      expect(screen.getByText("Approved")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Approve assessment" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Reject assessment" })).not.toBeInTheDocument();
+    });
+
+    it("prevents a duplicate submission -- a second click while the first request is in flight sends only one POST", async () => {
+      const user = await seedRegisteredUser("review-double-submit");
+      trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+      const assessmentId = await seedCalibratedAssessment(user);
+      trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+      localStorage.setItem("aeg8_token", user.token);
+      const rtlUser = userEvent.setup();
+      renderPage(assessmentId);
+
+      await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+      await rtlUser.click(screen.getByRole("button", { name: "Approve assessment" }));
+
+      const postSpy = vi.spyOn(apiClient, "post");
+      const confirmButton = screen.getByRole("button", { name: "Approve" });
+
+      await rtlUser.click(confirmButton);
+      // The button must already be disabled before a second click could
+      // fire a second request -- a real disabled <button> won't dispatch
+      // a click at all, matching real browser behaviour.
+      expect(confirmButton).toBeDisabled();
+      await rtlUser.click(confirmButton);
+
+      await waitFor(() => expect(screen.getByText(/status: approved/i)).toBeInTheDocument());
+      const reviewPostCalls = postSpy.mock.calls.filter(([url]) => String(url).includes("/reviews"));
+      expect(reviewPostCalls).toHaveLength(1);
+      postSpy.mockRestore();
+    });
+
+    it("surfaces a real 409 via the existing classifyApiError/ErrorState, without locally changing the displayed status", async () => {
+      // Simulates a second reviewer: the assessment is approved directly
+      // via a real HTTP call while this page still shows the (now stale)
+      // "calibrated" state with enabled buttons -- a genuine race, not a
+      // contrived 409.
+      const user = await seedRegisteredUser("review-409");
+      trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+      const assessmentId = await seedCalibratedAssessment(user);
+      trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+      localStorage.setItem("aeg8_token", user.token);
+      const rtlUser = userEvent.setup();
+      renderPage(assessmentId);
+
+      await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+      await rtlUser.click(screen.getByRole("button", { name: "Approve assessment" }));
+
+      // The "other reviewer" approves it first, for real, out of band.
+      await apiClient.post(
+        `/api/assessments/${assessmentId}/reviews`,
+        { status: "approved", notes: null },
+        { headers: { Authorization: `Bearer ${user.token}` } }
+      );
+
+      await rtlUser.click(screen.getByRole("button", { name: "Approve" }));
+
+      // ErrorState's CONFLICT branch renders the backend's own detail text
+      // when present (see components/QueryState.tsx), not a generic
+      // fallback -- the real 409 detail names the actual current status.
+      await waitFor(() => {
+        expect(screen.getByText(/has status 'approved', not 'calibrated'/)).toBeInTheDocument();
+      });
+      // No custom mutation-error component -- this is Phase 1's ErrorState,
+      // reused exactly, and the page's own displayed status is untouched
+      // (still shows "calibrated" -- the stale value this render started
+      // with -- since the failed mutation never locally changed anything).
+      expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument();
     });
   });
 });
