@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { AuthProvider } from "../context/AuthContext";
 import {
   seedApprovedAssessment,
+  seedOrgMemberWithRole,
   seedRegisteredUser,
   seedSimulatedAssessment,
 } from "../test/integrationSeed";
@@ -20,14 +21,23 @@ import { AssessmentResultsPage } from "./AssessmentResults";
  * AssessmentReview.test.tsx -- every fixture seeded through real HTTP
  * (see integrationSeed.ts), nothing mocked. seedRegisteredUser's user is
  * always ADMINISTRATOR (confirmed against app/routers/auth.py), which
- * QUAN-38's real policy allows to both trigger and view a simulation --
- * this file cannot exercise the "insufficient role hides the trigger"
- * case, because there is no real-HTTP path to add a second, non-
- * privileged member to the SAME organisation (no invite/add-membership
- * endpoint exists anywhere -- confirmed by grep, same shape of gap as
- * QUAN-42). That case is proven instead by
- * SimulationTriggerPanel.test.tsx's synthetic unit test, which mocks
- * useAuth() directly -- not a silent gap, an explicitly logged one.
+ * QUAN-38's real policy allows to both trigger and view a simulation.
+ *
+ * QUAN-45 update: seedOrgMemberWithRole (a real second user, real
+ * invite, real accept) is the first thing in this codebase able to
+ * construct a real multi-organisation user via HTTP. That immediately
+ * surfaced a genuine, previously-only-theoretical limitation:
+ * SimulationTriggerPanel.tsx's role gate reads currentUser.memberships[0],
+ * which for a real multi-org user is not necessarily their membership in
+ * THIS organisation -- so the trigger is shown to this EXECUTIVE even
+ * though it shouldn't be. The test below therefore doesn't assert the
+ * button is hidden (it isn't, and fixing that UI shortcut is a separate,
+ * cross-cutting change, out of QUAN-45's scope); it proves the actual
+ * security boundary instead -- the server's own _require_role check,
+ * scoped to assessment.organisation_id -- still correctly rejects the
+ * click with a real 403. SimulationTriggerPanel.test.tsx's synthetic
+ * "hides the trigger" test still exists and still passes for the single-
+ * org case it actually covers -- kept as fast, isolated coverage.
  */
 
 let cleanupTasks: Array<() => Promise<void>> = [];
@@ -38,10 +48,24 @@ function trackForCleanup(task: () => Promise<void>) {
 
 afterEach(async () => {
   localStorage.removeItem("aeg8_token");
-  for (const task of cleanupTasks.reverse()) {
-    await task();
-  }
+  // QUAN-45: reset the shared array BEFORE running tasks, and run every
+  // task even if one throws (e.g. a real FK violation) -- otherwise one
+  // failed cleanup leaves stale tasks in cleanupTasks, which then get
+  // re-run (and re-fail) on every subsequent test's afterEach in this
+  // file, cascading a single teardown failure into every later test.
+  const tasks = cleanupTasks.reverse();
   cleanupTasks = [];
+  const errors: unknown[] = [];
+  for (const task of tasks) {
+    try {
+      await task();
+    } catch (err) {
+      errors.push(err);
+    }
+  }
+  if (errors.length > 0) {
+    throw errors[0];
+  }
 });
 
 function renderPage(assessmentId: string) {
@@ -72,7 +96,14 @@ describe("QUAN-44: simulation results page (real HTTP, no mocking)", () => {
     await waitFor(() => {
       expect(screen.getByText("No simulation has been run yet")).toBeInTheDocument();
     });
-    expect(screen.getByRole("button", { name: "Run simulation" })).toBeEnabled();
+    // QUAN-45: currentUser (AuthContext's own useQuery) loads independently
+    // of the simulation-status query above -- a genuine, pre-existing race
+    // surfaced under concurrent test load, not previously caught. Wait for
+    // the role-gated button itself rather than assuming it's already
+    // rendered by the time the unrelated query above resolved.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Run simulation" })).toBeEnabled();
+    });
   });
 
   it("triggers a real simulation end-to-end and renders the persisted results", async () => {
@@ -87,6 +118,12 @@ describe("QUAN-44: simulation results page (real HTTP, no mocking)", () => {
 
     await waitFor(() => {
       expect(screen.getByText("No simulation has been run yet")).toBeInTheDocument();
+    });
+    // QUAN-45: currentUser (AuthContext's own useQuery) loads independently
+    // of the simulation-status query above -- wait for the role-gated
+    // button itself rather than assuming it's already rendered.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Run simulation" })).toBeInTheDocument();
     });
 
     await rtlUser.click(screen.getByRole("button", { name: "Run simulation" }));
@@ -160,5 +197,55 @@ describe("QUAN-44: simulation results page (real HTTP, no mocking)", () => {
       ).length
     ).toBe(8);
     expect(screen.queryByText(/risk score/i)).not.toBeInTheDocument();
+  });
+
+  it("QUAN-45: a real EXECUTIVE member of the SAME organisation is blocked server-side from triggering a simulation, via the real invite/accept flow", async () => {
+    const admin = await seedRegisteredUser("results-role-admin");
+    trackForCleanup(() => teardownOnlyDeleteUser(admin.userId, admin.organisationId));
+    const assessmentId = await seedApprovedAssessment(admin);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    const executive = await seedOrgMemberWithRole(admin, "executive");
+    trackForCleanup(() => teardownOnlyDeleteUser(executive.userId, executive.organisationId));
+
+    localStorage.setItem("aeg8_token", executive.token);
+    const rtlUser = userEvent.setup();
+    renderPage(assessmentId);
+
+    await waitFor(() => {
+      expect(screen.getByText("No simulation has been run yet")).toBeInTheDocument();
+    });
+
+    // KNOWN, PRE-EXISTING LIMITATION (SimulationTriggerPanel.tsx): role
+    // gating there reads currentUser.memberships[0], which for this
+    // executive is their OWN auto-created organisation (where they are
+    // ADMINISTRATOR via /register), not their real EXECUTIVE membership
+    // in THIS organisation -- so the trigger control is (wrongly) shown.
+    // This is the first real, multi-organisation user this codebase has
+    // ever been able to construct via a real HTTP flow, so it's the
+    // first test that can actually exercise that documented edge case
+    // rather than merely assert it away. What this test proves instead
+    // is the real, actual security boundary: the server's _require_role
+    // check (app/routers/assessments.py) is scoped to
+    // assessment.organisation_id, not "any role this user holds
+    // anywhere" -- so the click is correctly rejected with a real 403.
+    // currentUser (AuthContext's own useQuery) loads independently of the
+    // simulation-status query above -- wait for the role-gated button
+    // itself rather than assuming it's already rendered by the time the
+    // unrelated query above resolved.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Run simulation" })).toBeInTheDocument();
+    });
+    await rtlUser.click(screen.getByRole("button", { name: "Run simulation" }));
+    await waitFor(() => {
+      expect(screen.getByText("Run a new simulation?")).toBeInTheDocument();
+    });
+    await rtlUser.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("You don't have access to this.")).toBeInTheDocument();
+    });
+    // and, critically, no simulation actually ran
+    expect(screen.getByText("No simulation has been run yet")).toBeInTheDocument();
   });
 });

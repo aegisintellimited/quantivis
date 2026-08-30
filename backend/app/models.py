@@ -74,3 +74,31 @@ class OrganisationMembership(Base):
 
     user: Mapped["User"] = relationship(back_populates="memberships")
     organisation: Mapped["Organisation"] = relationship(back_populates="memberships")
+
+
+class OrganisationInvitation(Base):
+    """
+    QUAN-45: the invite/accept flow -- /register only ever creates a
+    brand-new organisation (its own comment already said "subsequent
+    members are invited via a future endpoint"). token_hash is a
+    SHA-256 hex digest, never the raw token -- an invite token is
+    server-generated high-entropy random data (secrets.token_urlsafe),
+    the same category as an API key or password-reset token, not a
+    human-chosen low-entropy secret, so a single fast one-way hash is
+    the correct choice here, not passlib/bcrypt's deliberately-slow
+    scheme (that's for User.hashed_password specifically).
+    """
+    __tablename__ = "organisation_invitations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    organisation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organisations.id"), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    role: Mapped[Role] = mapped_column(Enum(Role, name="role", values_callable=lambda obj: [e.value for e in obj]), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    invited_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    accepted_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+    organisation: Mapped["Organisation"] = relationship()

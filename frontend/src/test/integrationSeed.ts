@@ -31,6 +31,7 @@ export interface SeededUser {
   token: string;
   userId: string;
   organisationId: string;
+  email: string;
 }
 
 export async function seedRegisteredUser(label: string): Promise<SeededUser> {
@@ -52,7 +53,41 @@ export async function seedRegisteredUser(label: string): Promise<SeededUser> {
     token,
     userId: me.user.id as string,
     organisationId: me.memberships[0].organisation.id as string,
+    email,
   };
+}
+
+/**
+ * QUAN-45: registers a real second user (their own account, via a real
+ * fresh organisation seedRegisteredUser always creates -- irrelevant
+ * here, only their identity matters) and has them accept a real
+ * invitation into `admin`'s organisation with the given role, via the
+ * real invite/accept flow -- not a direct DB insert. This is what
+ * finally closes the gap SimulationTriggerPanel.test.tsx/
+ * CalibrateTriggerPanel.test.tsx's own synthetic tests had to work
+ * around: "two real users, same real organisation, different roles."
+ * `admin` must itself be an ADMINISTRATOR of the target organisation
+ * (true for every seedRegisteredUser() result, per app/routers/auth.py).
+ */
+export async function seedOrgMemberWithRole(
+  admin: SeededUser,
+  role: "risk_analyst" | "ciso" | "executive" | "administrator"
+): Promise<SeededUser> {
+  const invitee = await seedRegisteredUser(`invitee-${role.slice(0, 4)}`);
+
+  const { data: invitation } = await seedClient.post(
+    `/api/organisations/${admin.organisationId}/invitations`,
+    { email: invitee.email, role },
+    { headers: { Authorization: `Bearer ${admin.token}` } }
+  );
+
+  await seedClient.post(
+    "/api/organisations/invitations/accept",
+    { token: invitation.token },
+    { headers: { Authorization: `Bearer ${invitee.token}` } }
+  );
+
+  return invitee;
 }
 
 export async function seedDraftAssessment(user: SeededUser): Promise<string> {

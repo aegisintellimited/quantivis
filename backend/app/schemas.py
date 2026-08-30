@@ -60,6 +60,29 @@ class MeOut(BaseModel):
     memberships: list[MembershipOut]
 
 
+# --- Organisation invitations (QUAN-45) ---
+
+class InvitationCreateIn(BaseModel):
+    email: EmailStr
+    role: Role
+
+
+class InvitationOut(BaseModel):
+    """token is the RAW invite token -- present only in the create
+    response, exactly once. Never re-derivable afterward; only its
+    SHA-256 hash is persisted."""
+    id: uuid.UUID
+    organisation_id: uuid.UUID
+    email: EmailStr
+    role: Role
+    token: str
+    expires_at: datetime
+
+
+class InvitationAcceptIn(BaseModel):
+    token: str
+
+
 # --- Assessments (QUAN-37) ---
 
 class AssessmentOut(BaseModel):

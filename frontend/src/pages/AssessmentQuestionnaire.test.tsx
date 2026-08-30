@@ -38,10 +38,24 @@ function trackForCleanup(task: () => Promise<void>) {
 
 afterEach(async () => {
   localStorage.removeItem("aeg8_token");
-  for (const task of cleanupTasks.reverse()) {
-    await task();
-  }
+  // QUAN-45: reset the shared array BEFORE running tasks, and run every
+  // task even if one throws (e.g. a real FK violation) -- otherwise one
+  // failed cleanup leaves stale tasks in cleanupTasks, which then get
+  // re-run (and re-fail) on every subsequent test's afterEach in this
+  // file, cascading a single teardown failure into every later test.
+  const tasks = cleanupTasks.reverse();
   cleanupTasks = [];
+  const errors: unknown[] = [];
+  for (const task of tasks) {
+    try {
+      await task();
+    } catch (err) {
+      errors.push(err);
+    }
+  }
+  if (errors.length > 0) {
+    throw errors[0];
+  }
 });
 
 function renderPage(assessmentId: string) {

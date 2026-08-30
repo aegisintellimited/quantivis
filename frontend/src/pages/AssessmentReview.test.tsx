@@ -14,6 +14,7 @@ import {
   seedApprovedAssessment,
   seedCalibratedAssessment,
   seedDraftAssessment,
+  seedOrgMemberWithRole,
   seedRegisteredUser,
 } from "../test/integrationSeed";
 import { teardownOnlyDeleteAssessment, teardownOnlyDeleteUser } from "../test/testTeardownOnlyDb";
@@ -70,10 +71,24 @@ function trackForCleanup(task: () => Promise<void>) {
 
 afterEach(async () => {
   localStorage.removeItem("aeg8_token");
-  for (const task of cleanupTasks.reverse()) {
-    await task();
-  }
+  // QUAN-45: reset the shared array BEFORE running tasks, and run every
+  // task even if one throws (e.g. a real FK violation) -- otherwise one
+  // failed cleanup leaves stale tasks in cleanupTasks, which then get
+  // re-run (and re-fail) on every subsequent test's afterEach in this
+  // file, cascading a single teardown failure into every later test.
+  const tasks = cleanupTasks.reverse();
   cleanupTasks = [];
+  const errors: unknown[] = [];
+  for (const task of tasks) {
+    try {
+      await task();
+    } catch (err) {
+      errors.push(err);
+    }
+  }
+  if (errors.length > 0) {
+    throw errors[0];
+  }
 });
 
 function renderPage(assessmentId: string) {
@@ -365,6 +380,50 @@ describe("AssessmentReviewPage", () => {
     await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
     expect(screen.queryByText("Returned to draft")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve assessment" })).toBeInTheDocument();
+  });
+
+  it("QUAN-45: a real EXECUTIVE member of the SAME organisation is blocked server-side from triggering calibration, via the real invite/accept flow", async () => {
+    const admin = await seedRegisteredUser("review-role-admin");
+    trackForCleanup(() => teardownOnlyDeleteUser(admin.userId, admin.organisationId));
+    const assessmentId = await seedDraftAssessment(admin);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    const executive = await seedOrgMemberWithRole(admin, "executive");
+    trackForCleanup(() => teardownOnlyDeleteUser(executive.userId, executive.organisationId));
+
+    localStorage.setItem("aeg8_token", executive.token);
+    const rtlUser = userEvent.setup();
+    renderPage(assessmentId);
+
+    await waitFor(() => expect(screen.getByText("Not yet calibrated")).toBeInTheDocument());
+
+    // KNOWN, PRE-EXISTING LIMITATION (CalibrateTriggerPanel.tsx): role
+    // gating there reads currentUser.memberships[0], which for this
+    // executive is their OWN auto-created organisation (where they are
+    // ADMINISTRATOR via /register), not their real EXECUTIVE membership
+    // in THIS organisation -- so the trigger control is (wrongly) shown.
+    // This is the first real, multi-organisation user this codebase has
+    // ever been able to construct via a real HTTP flow, so it's the
+    // first test that can actually exercise that documented edge case
+    // rather than merely assert it away. What this test proves instead
+    // is the real, actual security boundary: the server's _require_role
+    // check (app/routers/assessments.py) is scoped to
+    // assessment.organisation_id, not "any role this user holds
+    // anywhere" -- so the click is correctly rejected with a real 403.
+    // currentUser (AuthContext's own useQuery) loads independently of the
+    // calibration-status query above -- wait for the role-gated button
+    // itself rather than assuming it's already rendered by the time the
+    // unrelated query above resolved.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Calibrate" })).toBeInTheDocument();
+    });
+    await rtlUser.click(screen.getByRole("button", { name: "Calibrate" }));
+    await waitFor(() => expect(screen.getByText("Run calibration?")).toBeInTheDocument());
+    await rtlUser.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(screen.getByText("You don't have access to this.")).toBeInTheDocument());
+    // and, critically, no calibration actually ran
+    expect(screen.getByText("Not yet calibrated")).toBeInTheDocument();
   });
 
   it("QUAN-12: still shows a genuine 404 (not the questionnaire link) for a nonexistent assessment id", async () => {

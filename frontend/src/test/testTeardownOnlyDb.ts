@@ -64,6 +64,15 @@ export async function teardownOnlyDeleteAssessment(assessmentId: string): Promis
 
 export async function teardownOnlyDeleteUser(userId: string, organisationId: string): Promise<void> {
   await withClient(async (client) => {
+    // QUAN-45: organisation_invitations.invited_by/accepted_by both have a
+    // real FK to users.id with no ON DELETE CASCADE (confirmed against real
+    // Postgres) -- a user who invited or accepted must have their
+    // invitation row(s) cleared first, or the DELETE FROM users below fails
+    // with a ForeignKeyViolation.
+    await client.query(
+      "DELETE FROM organisation_invitations WHERE invited_by = $1 OR accepted_by = $1",
+      [userId]
+    );
     await client.query("DELETE FROM organisation_memberships WHERE user_id = $1", [userId]);
     await client.query("DELETE FROM users WHERE id = $1", [userId]);
     await client.query(
