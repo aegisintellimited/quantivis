@@ -64,6 +64,21 @@ export async function seedDraftAssessment(user: SeededUser): Promise<string> {
   return data.id as string;
 }
 
+/**
+ * QUAN-48: a draft assessment with one real questionnaire answer
+ * already submitted -- for proving the calibrate trigger works
+ * identically whether or not any controls have been answered first.
+ */
+export async function seedAnsweredDraftAssessment(user: SeededUser): Promise<string> {
+  const assessmentId = await seedDraftAssessment(user);
+  await seedClient.put(
+    `/api/assessments/${assessmentId}/control-responses`,
+    { responses: [{ control_code: "mfa", maturity_level: "advanced" }] },
+    { headers: { Authorization: `Bearer ${user.token}` } }
+  );
+  return assessmentId;
+}
+
 export async function seedCalibratedAssessment(user: SeededUser): Promise<string> {
   const assessmentId = await seedDraftAssessment(user);
   await seedClient.post(

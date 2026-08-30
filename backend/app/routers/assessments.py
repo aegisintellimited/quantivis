@@ -58,7 +58,7 @@ from app.questionnaire import (
     submit_control_responses,
 )
 from app.review_gate import AssessmentNotReadyForReviewError, submit_review
-from app.schemas import AssessmentCreateIn, AssessmentOut, ControlResponsesIn, ReviewDecisionIn
+from app.schemas import AssessmentCreateIn, AssessmentOut, AssessmentSummaryOut, ControlResponsesIn, ReviewDecisionIn
 from app.simulation_engine import (
     AssessmentNotApprovedError,
     SimulationEngineError,
@@ -150,6 +150,31 @@ def create_assessment(
     db.commit()
     db.refresh(assessment)
     return assessment
+
+
+@router.get("", response_model=list[AssessmentSummaryOut])
+def list_assessments(
+    organisation_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-48: the assessment list for one organisation -- the
+    reachability gap the investigation found (no UI anywhere could
+    even discover an assessment's id). organisation_id is an explicit,
+    required query param validated against the caller's own
+    memberships -- never implicitly inferred from "first membership",
+    same discipline as create_assessment's own explicit organisation_id
+    input. Informational, not an operator action -- open to all four
+    roles, same tier as GET /calibration and GET /simulations/latest."""
+    if not any(m.organisation_id == organisation_id for m in user.memberships):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a member of this organisation.")
+
+    return (
+        db.query(Assessment)
+        .filter(Assessment.organisation_id == organisation_id)
+        .order_by(Assessment.created_at.desc())
+        .all()
+    )
 
 
 @router.get("/{assessment_id}", response_model=AssessmentOut)

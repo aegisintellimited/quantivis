@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { fetchAssessment, fetchAssessmentCalibration } from "../api/assessments";
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
+import { CalibrateTriggerPanel } from "../components/CalibrateTriggerPanel";
 import { CalibrationResult } from "../components/CalibrationResult";
 import { ErrorState, LoadingState } from "../components/QueryState";
 import { ReviewDecisionPanel } from "../components/ReviewDecisionPanel";
@@ -69,6 +70,13 @@ export function AssessmentReviewPage() {
           >
             Go to questionnaire
           </Link>
+          <CalibrateTriggerPanel
+            assessmentId={assessmentQuery.data.id}
+            onCalibrated={() => {
+              assessmentQuery.refetch();
+              refetch();
+            }}
+          />
         </div>
       );
     }
@@ -88,6 +96,13 @@ export function AssessmentReviewPage() {
             This assessment was rejected and returned to draft. The values below reflect the calibration that was
             reviewed and are not yet updated. Recalibration is required before this assessment can be reviewed again.
           </p>
+          <CalibrateTriggerPanel
+            assessmentId={data.assessment_id}
+            onCalibrated={() => {
+              assessmentQuery.refetch();
+              refetch();
+            }}
+          />
         </div>
       )}
 

@@ -71,6 +71,22 @@ class AssessmentOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+# --- Assessment listing (QUAN-48) ---
+
+class AssessmentSummaryOut(BaseModel):
+    """Deliberately minimal, same discipline as AssessmentOut: id,
+    status, created_at only -- enough for a list view (sorting,
+    identifying which assessment is which), not a general Assessment
+    representation. Does not reach into the Organisation-Profile/
+    Business-Impact columns on Assessment (QUAN-46/QUAN-47) -- nothing
+    populates them yet."""
+    id: uuid.UUID
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 # --- Assessment creation (QUAN-40) ---
 
 class AssessmentCreateIn(BaseModel):

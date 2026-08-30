@@ -8,7 +8,9 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { apiClient } from "../api/client";
+import { AuthProvider } from "../context/AuthContext";
 import {
+  seedAnsweredDraftAssessment,
   seedApprovedAssessment,
   seedCalibratedAssessment,
   seedDraftAssessment,
@@ -79,9 +81,11 @@ function renderPage(assessmentId: string) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[`/assessments/${assessmentId}/review`]}>
-        <Routes>
-          <Route path="/assessments/:id/review" element={<AssessmentReviewPage />} />
-        </Routes>
+        <AuthProvider>
+          <Routes>
+            <Route path="/assessments/:id/review" element={<AssessmentReviewPage />} />
+          </Routes>
+        </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -272,6 +276,95 @@ describe("AssessmentReviewPage", () => {
       "href",
       `/assessments/${assessmentId}/questionnaire`
     );
+    // QUAN-48: a calibrate button too, not just a link elsewhere -- the
+    // ADMINISTRATOR seed user is allowed to trigger it. Waited for
+    // separately: CalibrateTriggerPanel's own useAuth()/`/me` fetch
+    // resolves independently of the calibration-404 detection above, so
+    // under load the button can render a tick later than the text.
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Calibrate" })).toBeInTheDocument();
+    });
+  });
+
+  it("QUAN-48: the calibrate trigger works end-to-end for a never-calibrated draft assessment, matching GET /calibration independently", async () => {
+    const user = await seedRegisteredUser("calibrate-trigger");
+    trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+    const assessmentId = await seedDraftAssessment(user);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    localStorage.setItem("aeg8_token", user.token);
+    const rtlUser = userEvent.setup();
+    renderPage(assessmentId);
+
+    await waitFor(() => expect(screen.getByText("Not yet calibrated")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Calibrate" })).toBeInTheDocument());
+
+    await rtlUser.click(screen.getByRole("button", { name: "Calibrate" }));
+    await waitFor(() => expect(screen.getByText("Run calibration?")).toBeInTheDocument());
+    expect(
+      screen.getByText(
+        "This calculates the assessment's calibrated FAIR values from the answered questionnaire. Any control not answered defaults to Not Implemented."
+      )
+    ).toBeInTheDocument();
+
+    await rtlUser.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+    // The page transitioned into the real CalibrationResult/ReviewDecisionPanel
+    // view -- not just a status flip.
+    expect(screen.getByRole("button", { name: "Approve assessment" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Calibrate" })).not.toBeInTheDocument();
+
+    const { data: independent } = await apiClient.get(`/api/assessments/${assessmentId}/calibration`, {
+      headers: { Authorization: `Bearer ${user.token}` },
+    });
+    expect(independent.status).toBe("calibrated");
+    expect(independent.scenarios.length).toBeGreaterThan(0);
+  });
+
+  it("QUAN-48: the calibrate trigger also works for a draft assessment with prior questionnaire answers already saved", async () => {
+    const user = await seedRegisteredUser("calibrate-answered");
+    trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+    const assessmentId = await seedAnsweredDraftAssessment(user);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    localStorage.setItem("aeg8_token", user.token);
+    const rtlUser = userEvent.setup();
+    renderPage(assessmentId);
+
+    await waitFor(() => expect(screen.getByText("Not yet calibrated")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Calibrate" })).toBeInTheDocument());
+    await rtlUser.click(screen.getByRole("button", { name: "Calibrate" }));
+    await waitFor(() => expect(screen.getByText("Run calibration?")).toBeInTheDocument());
+    await rtlUser.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+  });
+
+  it("QUAN-48: shows a working recalibration trigger for a rejected-back-to-draft assessment", async () => {
+    const user = await seedRegisteredUser("recalibrate");
+    trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+    const assessmentId = await seedCalibratedAssessment(user);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    localStorage.setItem("aeg8_token", user.token);
+    const rtlUser = userEvent.setup();
+    renderPage(assessmentId);
+
+    await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+    await rtlUser.click(screen.getByRole("button", { name: "Reject assessment" }));
+    await rtlUser.click(screen.getByRole("button", { name: "Reject" }));
+
+    await waitFor(() => expect(screen.getByText("Returned to draft")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Calibrate" })).toBeInTheDocument());
+
+    await rtlUser.click(screen.getByRole("button", { name: "Calibrate" }));
+    await waitFor(() => expect(screen.getByText("Run calibration?")).toBeInTheDocument());
+    await rtlUser.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+    expect(screen.queryByText("Returned to draft")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve assessment" })).toBeInTheDocument();
   });
 
   it("QUAN-12: still shows a genuine 404 (not the questionnaire link) for a nonexistent assessment id", async () => {
@@ -302,6 +395,9 @@ describe("AssessmentReviewPage", () => {
 
       expect(screen.getByRole("button", { name: "Approve assessment" })).toBeEnabled();
       expect(screen.getByRole("button", { name: "Reject assessment" })).toBeEnabled();
+      // QUAN-48: the calibrate trigger only belongs on the two draft
+      // states, not here.
+      expect(screen.queryByRole("button", { name: "Calibrate" })).not.toBeInTheDocument();
     });
 
     it("approves a real calibrated assessment end-to-end, trusting the refetched backend status", async () => {
@@ -409,6 +505,7 @@ describe("AssessmentReviewPage", () => {
       expect(screen.getByText("Approved")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Approve assessment" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Reject assessment" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Calibrate" })).not.toBeInTheDocument();
     });
 
     it("prevents a duplicate submission -- a second click while the first request is in flight sends only one POST", async () => {

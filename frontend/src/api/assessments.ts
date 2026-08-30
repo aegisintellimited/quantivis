@@ -104,3 +104,30 @@ export async function fetchAssessment(assessmentId: string): Promise<AssessmentO
   const { data } = await apiClient.get(`/api/assessments/${assessmentId}`);
   return data as AssessmentOut;
 }
+
+export async function calibrateAssessment(assessmentId: string): Promise<AssessmentOut> {
+  const { data } = await apiClient.post(`/api/assessments/${assessmentId}/calibrate`);
+  return data as AssessmentOut;
+}
+
+/**
+ * QUAN-48: mirrors backend/app/schemas.py's AssessmentSummaryOut
+ * (id, status, created_at -- deliberately minimal, same discipline as
+ * AssessmentOut, doesn't reach into the Organisation-Profile/Business-
+ * Impact columns nothing populates yet).
+ */
+export interface AssessmentSummaryOut {
+  id: string;
+  status: string;
+  created_at: string;
+}
+
+export async function fetchAssessments(organisationId: string): Promise<AssessmentSummaryOut[]> {
+  const { data } = await apiClient.get("/api/assessments", { params: { organisation_id: organisationId } });
+  return data as AssessmentSummaryOut[];
+}
+
+export async function createAssessment(organisationId: string): Promise<AssessmentOut> {
+  const { data } = await apiClient.post("/api/assessments", { organisation_id: organisationId });
+  return data as AssessmentOut;
+}

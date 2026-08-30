@@ -220,6 +220,82 @@ def test_create_assessment_missing_organisation_id_returns_422(client, db):
     assert resp.status_code == 422
 
 
+# --- GET /api/assessments?organisation_id=... (QUAN-48) -------------------
+
+def test_list_assessments_returns_only_the_callers_own_org_assessments(client, db):
+    """Proves org isolation both directions -- not just 'my org's
+    assessments appear', but 'the other org's assessments never do',
+    with real rows on both sides."""
+    org_a, user_a = _make_org_and_user(db, "QUAN-48 test org A (list isolation)")
+    _add_membership(db, user_a, org_a)
+    org_b, user_b = _make_org_and_user(db, "QUAN-48 test org B (list isolation)")
+    _add_membership(db, user_b, org_b)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+
+    assessment_a = _make_assessment(db, org_a, user_a, kb_id, [ddos_id])
+    assessment_b = _make_assessment(db, org_b, user_b, kb_id, [ddos_id])
+    try:
+        resp_a = client.get(f"/api/assessments?organisation_id={org_a.id}", headers=_auth_headers(user_a))
+        assert resp_a.status_code == 200, resp_a.text
+        ids_a = {a["id"] for a in resp_a.json()}
+        assert ids_a == {str(assessment_a.id)}
+        assert str(assessment_b.id) not in ids_a
+
+        resp_b = client.get(f"/api/assessments?organisation_id={org_b.id}", headers=_auth_headers(user_b))
+        assert resp_b.status_code == 200, resp_b.text
+        ids_b = {a["id"] for a in resp_b.json()}
+        assert ids_b == {str(assessment_b.id)}
+        assert str(assessment_a.id) not in ids_b
+    finally:
+        _cleanup_assessment(db, assessment_a.id)
+        _cleanup_assessment(db, assessment_b.id)
+
+
+def test_list_assessments_includes_status_and_created_at(client, db):
+    org, user = _make_org_and_user(db, "QUAN-48 test org (list shape)")
+    _add_membership(db, user, org)
+    kb_id = _real_kb_version_id(db)
+    ddos_id = _real_risk_model_id(db, "ddos")
+    assessment = _make_assessment(db, org, user, kb_id, [ddos_id])
+    try:
+        resp = client.get(f"/api/assessments?organisation_id={org.id}", headers=_auth_headers(user))
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert len(body) == 1
+        assert body[0]["id"] == str(assessment.id)
+        assert body[0]["status"] == "draft"
+        assert body[0]["created_at"]
+    finally:
+        _cleanup_assessment(db, assessment.id)
+
+
+def test_list_assessments_non_member_forbidden(client, db):
+    org, _owner = _make_org_and_user(db, "QUAN-48 test org (list owner)")
+    _other_org, outsider = _make_org_and_user(db, "QUAN-48 test org (list outsider)")
+
+    resp = client.get(f"/api/assessments?organisation_id={org.id}", headers=_auth_headers(outsider))
+    assert resp.status_code == 403
+    assert set(resp.json().keys()) == {"detail"}
+
+
+@pytest.mark.parametrize("role", [Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR])
+def test_list_assessments_all_four_roles_succeed(client, db, role):
+    """QUAN-48 policy: listing is informational, not an operator action
+    -- same tier as GET /calibration and GET /simulations/latest, all
+    four roles allowed."""
+    org, user = _make_org_and_user(db, f"QUAN-48 test org (list {role.value} allowed)")
+    _add_membership(db, user, org, role=role)
+    resp = client.get(f"/api/assessments?organisation_id={org.id}", headers=_auth_headers(user))
+    assert resp.status_code == 200, resp.text
+
+
+def test_list_assessments_missing_organisation_id_returns_422(client, db):
+    _org, user = _make_org_and_user(db, "QUAN-48 test org (list 422)")
+    resp = client.get("/api/assessments", headers=_auth_headers(user))
+    assert resp.status_code == 422
+
+
 # --- GET /api/assessments/{id} -------------------------------------------
 
 def test_get_assessment_member_succeeds(client, db):

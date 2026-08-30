@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchAssessmentControls, submitControlResponses, type MaturityLevel } from "../api/questionnaire";
@@ -73,11 +73,21 @@ export function AssessmentQuestionnairePage() {
 
   return (
     <div>
-      <h1 className="text-lg font-semibold text-white">Control Maturity Questionnaire</h1>
-      <p className="mt-1 text-sm text-slate-400">
-        Answer as many controls as you have information for now — you can save partial answers and come back later.
-        Any control left unanswered is treated as Not Implemented during calibration.
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-white">Control Maturity Questionnaire</h1>
+          <p className="mt-1 text-sm text-slate-400">
+            Answer as many controls as you have information for now — you can save partial answers and come back
+            later. Any control left unanswered is treated as Not Implemented during calibration.
+          </p>
+        </div>
+        <Link
+          to={`/assessments/${id}/review`}
+          className="shrink-0 rounded-md border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-navy-light"
+        >
+          Back to assessment
+        </Link>
+      </div>
 
       <div className="mt-6 flex flex-col gap-3">
         {data.map((control) => (
