@@ -197,3 +197,56 @@ def test_submit_empty_responses_is_a_noop(db, org_and_user):
     assert len(result) == 10
     assert all(c.current_maturity_level is None for c in result)
     assert db.query(AssessmentControlResponse).filter_by(assessment_id=assessment.id).count() == 0
+
+
+def test_list_assessment_controls_returns_all_4_tiers_in_order_for_every_control(db, org_and_user):
+    """QUAN-12-guidance: every one of the 10 real controls carries
+    exactly 4 tiers, in the canonical not_implemented/basic/
+    intermediate/advanced order -- not DB insertion order."""
+    org, user = org_and_user
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id)
+
+    controls = q.list_assessment_controls(db, assessment)
+
+    assert len(controls) == 10
+    for control in controls:
+        levels = [tier.level for tier in control.tiers]
+        assert levels == ["not_implemented", "basic", "intermediate", "advanced"], control.code
+        assert all(tier.description for tier in control.tiers), control.code
+
+
+def test_list_assessment_controls_mfa_tier_descriptions_exact_wording(db, org_and_user):
+    """QUAN-12-guidance: exact wording, not just presence -- matching
+    this project's QUAN-14/QUAN-44 standard. Values approved verbatim
+    in the QUAN-12-guidance migration-plan report (migration 0008)."""
+    org, user = org_and_user
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id)
+
+    controls = q.list_assessment_controls(db, assessment)
+    mfa = next(c for c in controls if c.code == "mfa")
+
+    descriptions_by_level = {tier.level: tier.description for tier in mfa.tiers}
+    assert descriptions_by_level == {
+        "not_implemented": "No MFA in place.",
+        "basic": "SMS/push-based MFA; legacy authentication protocols still allowed.",
+        "intermediate": "Organisation-wide MFA, legacy protocols disabled, app-based authenticator.",
+        "advanced": "FIDO2 hardware security keys or passkeys, no legacy fallback.",
+    }
+
+
+def test_list_assessment_controls_tier_descriptions_are_not_the_rationale_text(db, org_and_user):
+    """Guards against the exact confusion this feature exists to avoid:
+    tier_description (reviewer-facing) must never be the same string as
+    rationale (the technical/citation register) -- see migration 0008's
+    own docstring for why these are deliberately different content."""
+    org, user = org_and_user
+    kb_id = _real_kb_version_id(db)
+    assessment = _make_assessment(db, org, user, kb_id)
+
+    controls = q.list_assessment_controls(db, assessment)
+    mfa_basic = next(t for t in next(c for c in controls if c.code == "mfa").tiers if t.level == "basic")
+
+    assert "Google/NYU/UCSD" not in mfa_basic.description
+    assert mfa_basic.description == "SMS/push-based MFA; legacy authentication protocols still allowed."

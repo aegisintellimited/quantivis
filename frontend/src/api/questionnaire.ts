@@ -8,12 +8,18 @@ import { apiClient } from "./client";
 
 export type MaturityLevel = "not_implemented" | "basic" | "intermediate" | "advanced";
 
+export interface MaturityTierOut {
+  level: MaturityLevel;
+  description: string;
+}
+
 export interface ControlOut {
   code: string;
   name: string;
   description: string | null;
   category: string | null;
   current_maturity_level: MaturityLevel | null;
+  tiers: MaturityTierOut[];
 }
 
 export interface ControlResponseIn {

@@ -149,6 +149,16 @@ class FairMappingRule(Base):
     # legend" section.
     basis: Mapped[str] = mapped_column(String(30), nullable=False)
 
+    # QUAN-12-guidance (2026-08-31): short, reviewer-facing description of
+    # what distinguishes this maturity tier for this control -- e.g. MFA/
+    # basic: "SMS/push-based MFA; legacy authentication protocols still
+    # allowed." NOT the same content as `rationale` above: rationale is the
+    # technical/citation register for a calibration reviewer verifying
+    # defensibility; tier_description is for someone answering the Control
+    # Maturity Questionnaire who needs to know what "Basic" vs "Advanced"
+    # means in plain language. See migration 0008 for sourcing.
+    tier_description: Mapped[str] = mapped_column(Text, nullable=False)
+
 
 class FairMappingRuleApplicability(Base):
     """

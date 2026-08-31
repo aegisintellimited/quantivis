@@ -162,6 +162,7 @@ def synthetic_kb(db):
             target_parameter=target_parameter, adjustment_type="multiplier",
             adjustment_value=adjustment_value, rationale="synthetic test rule",
             source_citation="synthetic test citation", basis="modelling_judgment",
+            tier_description="synthetic test tier description",
         )
         db.add(rule)
         db.flush()
@@ -696,6 +697,7 @@ def test_pinned_kb_version_unaffected_by_later_kb_update(db, org_and_user, synth
         target_parameter="vulnerability", adjustment_type="multiplier",
         adjustment_value=0.9,  # deliberately different from version A's 0.5
         rationale="v2 test rule", source_citation="v2 test citation", basis="modelling_judgment",
+        tier_description="v2 test tier description",
     )
     db.add(rule_b)
     db.flush()

@@ -23,10 +23,15 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.assessment_models import Assessment, AssessmentControlResponse
-from app.knowledge_models import Control
+from app.knowledge_models import Control, FairMappingRule
 from app.schemas import ControlResponsesIn
 
 DRAFT_STATUS = "draft"
+
+# QUAN-12-guidance: canonical tier display order, matching the frontend's
+# own MATURITY_OPTIONS order (AssessmentQuestionnaire.tsx) -- not DB
+# insertion order, which is not guaranteed to match this.
+MATURITY_LEVELS = ("not_implemented", "basic", "intermediate", "advanced")
 
 
 class QuestionnaireError(Exception):
@@ -52,12 +57,23 @@ class UnknownControlCodeError(QuestionnaireError):
     this assessment's pinned knowledge_base_version_id."""
 
 
+class MaturityTierOut(BaseModel):
+    """QUAN-12-guidance: one maturity tier's questionnaire guidance text
+    for a control -- level plus the short, reviewer-facing description
+    of what distinguishes it (FairMappingRule.tier_description). NOT the
+    same content as FairMappingRule.rationale, which is the technical/
+    citation register for a calibration reviewer, not this audience."""
+    level: str
+    description: str
+
+
 class ControlOut(BaseModel):
     code: str
     name: str
     description: str | None
     category: str | None
     current_maturity_level: str | None
+    tiers: list[MaturityTierOut]
 
 
 def list_assessment_controls(db: Session, assessment: Assessment) -> list[ControlOut]:
@@ -68,7 +84,15 @@ def list_assessment_controls(db: Session, assessment: Assessment) -> list[Contro
     has nothing to do with this module). current_maturity_level is the
     already-persisted answer, if any, so the questionnaire can pre-fill
     on load -- supporting partial/incremental submission (QUAN-12
-    decision: partial submission allowed)."""
+    decision: partial submission allowed).
+
+    QUAN-12-guidance: `tiers` carries the questionnaire's maturity-level
+    guidance text, sourced from FairMappingRule.tier_description for
+    this same KB version -- the real, versioned, calibration-content
+    home for this text (see migration 0008), not a live read of
+    docs/fair_mapping_rules_final_v2.md. Ordered by MATURITY_LEVELS, not
+    DB insertion order.
+    """
     controls = (
         db.query(Control)
         .filter(Control.knowledge_base_version_id == assessment.knowledge_base_version_id)
@@ -79,6 +103,12 @@ def list_assessment_controls(db: Session, assessment: Assessment) -> list[Contro
         r.control_code: r.maturity_level
         for r in db.query(AssessmentControlResponse).filter(AssessmentControlResponse.assessment_id == assessment.id)
     }
+    tier_descriptions_by_control: dict[str, dict[str, str]] = {}
+    for rule in db.query(FairMappingRule).filter(
+        FairMappingRule.knowledge_base_version_id == assessment.knowledge_base_version_id
+    ):
+        tier_descriptions_by_control.setdefault(rule.control_code, {})[rule.maturity_level] = rule.tier_description
+
     return [
         ControlOut(
             code=c.code,
@@ -86,6 +116,11 @@ def list_assessment_controls(db: Session, assessment: Assessment) -> list[Contro
             description=c.description,
             category=c.category,
             current_maturity_level=current_by_code.get(c.code),
+            tiers=[
+                MaturityTierOut(level=level, description=description)
+                for level in MATURITY_LEVELS
+                if (description := tier_descriptions_by_control.get(c.code, {}).get(level)) is not None
+            ],
         )
         for c in controls
     ]

@@ -173,4 +173,36 @@ describe("QUAN-12: control maturity questionnaire (real HTTP, no mocking)", () =
     expect(getMaturityRadio("Multi-Factor Authentication", "Basic").checked).toBe(true);
     expect(getMaturityRadio("SIEM", "Intermediate").checked).toBe(true);
   });
+
+  it("QUAN-12-guidance: shows the real, exact maturity-tier guidance text for every option, always visible (not a tooltip)", async () => {
+    const user = await seedRegisteredUser("quest-guidance");
+    trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+    const assessmentId = await seedDraftAssessment(user);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    localStorage.setItem("aeg8_token", user.token);
+    renderPage(assessmentId);
+
+    await waitFor(() => {
+      expect(screen.getByText("Multi-Factor Authentication")).toBeInTheDocument();
+    });
+
+    // Exact wording, not just presence -- matching this session's own
+    // QUAN-14/QUAN-44 standard. No user interaction needed to reveal
+    // this text -- it's rendered on initial load, unconditionally.
+    expect(screen.getByText("No MFA in place.")).toBeInTheDocument();
+    expect(
+      screen.getByText("SMS/push-based MFA; legacy authentication protocols still allowed.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Organisation-wide MFA, legacy protocols disabled, app-based authenticator.")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("FIDO2 hardware security keys or passkeys, no legacy fallback.")
+    ).toBeInTheDocument();
+
+    // The radio's own accessible name must stay just the level label --
+    // the guidance text is visually adjacent, not folded into it.
+    expect(getMaturityRadio("Multi-Factor Authentication", "Advanced")).toBeInTheDocument();
+  });
 });

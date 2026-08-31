@@ -100,27 +100,38 @@ export function AssessmentQuestionnairePage() {
             </div>
             {control.description && <p className="mt-1 text-xs text-slate-400">{control.description}</p>}
 
-            <div className="mt-3 flex flex-wrap gap-2">
-              {MATURITY_OPTIONS.map((option) => (
-                <label
-                  key={option.value}
-                  className={`cursor-pointer rounded-md border px-3 py-1.5 text-xs font-medium ${
-                    answers[control.code] === option.value
-                      ? "border-accent bg-accent/20 text-white"
-                      : "border-white/10 text-slate-300 hover:bg-navy-light"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name={`maturity-${control.code}`}
-                    value={option.value}
-                    checked={answers[control.code] === option.value}
-                    onChange={() => setAnswers((prev) => ({ ...prev, [control.code]: option.value }))}
-                    className="sr-only"
-                  />
-                  {option.label}
-                </label>
-              ))}
+            <div className="mt-3 flex flex-col gap-2">
+              {MATURITY_OPTIONS.map((option) => {
+                const tier = control.tiers.find((t) => t.level === option.value);
+                return (
+                  <div
+                    key={option.value}
+                    className={`flex items-baseline gap-3 rounded-md border px-3 py-2 text-xs ${
+                      answers[control.code] === option.value
+                        ? "border-accent bg-accent/20 text-white"
+                        : "border-white/10 text-slate-300 hover:bg-navy-light"
+                    }`}
+                  >
+                    {/* Only the option label lives inside the <label>, so the
+                        radio's accessible name stays exactly "Basic"/"Advanced"/
+                        etc. -- the guidance text below is always-visible
+                        (per the QUAN-12-guidance decision against tooltips),
+                        not part of the control's accessible name. */}
+                    <label className="flex shrink-0 cursor-pointer items-baseline gap-2 font-medium">
+                      <input
+                        type="radio"
+                        name={`maturity-${control.code}`}
+                        value={option.value}
+                        checked={answers[control.code] === option.value}
+                        onChange={() => setAnswers((prev) => ({ ...prev, [control.code]: option.value }))}
+                        className="sr-only"
+                      />
+                      {option.label}
+                    </label>
+                    {tier && <span className="text-slate-400">{tier.description}</span>}
+                  </div>
+                );
+              })}
             </div>
           </div>
         ))}
