@@ -409,6 +409,12 @@ def seed(db: Session) -> None:
     db.flush()
 
     # --- fair_mapping_rules ---
+    cited_research_controls = {
+        "mfa",
+        "security_awareness_training",
+        "offline_immutable_backups",
+        "edr",
+    }
     for (
         control_code, maturity_level, target_parameter, adjustment_value,
         rationale, source_citation, tier_description,
@@ -422,6 +428,7 @@ def seed(db: Session) -> None:
             adjustment_value=adjustment_value,
             rationale=rationale,
             source_citation=source_citation,
+            basis="cited_research" if control_code in cited_research_controls else "modelling_judgment",
             tier_description=tier_description,
         ))
 

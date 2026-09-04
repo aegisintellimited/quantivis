@@ -24,7 +24,7 @@
  */
 import { Client } from "pg";
 
-const TEARDOWN_ONLY_DATABASE_URL = "postgresql://aeg8:aeg8_dev_password@db:5432/aeg8";
+const TEARDOWN_ONLY_DATABASE_URL = "postgresql://aeg8:aeg8_dev_password@db:5432/aeg8_test";
 
 async function withClient(work: (client: Client) => Promise<void>): Promise<void> {
   const client = new Client({ connectionString: TEARDOWN_ONLY_DATABASE_URL });
