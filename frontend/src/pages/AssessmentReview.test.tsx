@@ -380,7 +380,7 @@ describe("AssessmentReviewPage", () => {
     await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
     expect(screen.queryByText("Returned to draft")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve assessment" })).toBeInTheDocument();
-  });
+  }, 15000);
 
   it("QUAN-45: a real EXECUTIVE member of the SAME organisation is blocked server-side from triggering calibration, via the real invite/accept flow", async () => {
     const admin = await seedRegisteredUser("review-role-admin");

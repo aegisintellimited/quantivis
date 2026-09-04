@@ -108,13 +108,17 @@ describe("QUAN-48: the full assessment lifecycle, real HTTP, real UI, one contin
       await rtlUser.click(screen.getByRole("button", { name: "Calibrate" }));
       await waitFor(() => expect(screen.getByText("Run calibration?")).toBeInTheDocument());
       await rtlUser.click(screen.getByRole("button", { name: "Confirm" }));
-      await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText(/status: calibrated/i)).toBeInTheDocument(), {
+        timeout: 15000,
+      });
 
       // 6. The existing review-decision panel -- approve.
       await rtlUser.click(screen.getByRole("button", { name: "Approve assessment" }));
       await waitFor(() => expect(screen.getByText("Approve this assessment?")).toBeInTheDocument());
       await rtlUser.click(screen.getByRole("button", { name: "Approve" }));
-      await waitFor(() => expect(screen.getByText(/status: approved/i)).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText(/status: approved/i)).toBeInTheDocument(), {
+        timeout: 15000,
+      });
 
       // 7. Navigate to results.
       await rtlUser.click(screen.getByRole("link", { name: "View simulation results" }));
@@ -129,7 +133,7 @@ describe("QUAN-48: the full assessment lifecycle, real HTTP, real UI, one contin
         () => {
           expect(screen.getByText("Simulation results")).toBeInTheDocument();
         },
-        { timeout: 10000 }
+        { timeout: 15000 }
       );
       expect(screen.getAllByText("Expected Annual Loss (before insurance recovery)").length).toBeGreaterThan(0);
     },

@@ -298,8 +298,21 @@ def test_mid_transaction_failure_rolls_back_everything(db, org_and_user, monkeyp
 
     monkeypatch.setattr(se, "SimulationScenarioResult", _boom)
 
+    pre_results_count = db.query(SimulationScenarioResult).count()
+
     with pytest.raises(RuntimeError, match="injected mid-transaction failure"):
         se.run_and_persist_simulation(db, assessment.id)
 
     assert db.query(SimulationRun).filter(SimulationRun.assessment_id == assessment.id).count() == 0
-    assert db.query(SimulationScenarioResult).count() == 0
+    assert (
+        db.query(SimulationScenarioResult)
+        .filter(
+            SimulationScenarioResult.simulation_run_id.in_(
+                db.query(SimulationRun.id).filter(SimulationRun.assessment_id == assessment.id)
+            )
+        )
+        .count()
+        == 0
+    )
+    assert db.query(SimulationScenarioResult).count() == pre_results_count
+

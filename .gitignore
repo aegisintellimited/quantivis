@@ -7,9 +7,12 @@ __pycache__/
 # Node
 node_modules/
 dist/
+*.tsbuildinfo
 
 # Env
 .env
+.env.*
+!.env.example
 
 # OS
 .DS_Store
@@ -17,8 +20,19 @@ dist/
 # Editors
 .vscode/
 .idea/
+~$*.xlsx
 
-# Test artifacts
+# Archives & Bundles
+*.zip
+*.bundle
+*.tar.gz
+
+# Test & Database artifacts
 .pytest_cache/
 htmlcov/
 .coverage
+*.sqlite
+*.sqlite3
+*.db
+*.log
+

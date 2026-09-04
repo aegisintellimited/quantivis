@@ -127,3 +127,19 @@ multi-person coordination.
 - [ ] Incident History UI (data model exists from M3, no UI yet)
 - [ ] Scenario selection beyond the fixed set (join table exists from
       M3 if built, no UI to use it yet)
+
+## Recent Hardening & Infrastructure Punchlist — DONE
+
+- [x] QUAN-12: Control maturity questionnaire with full guidance text (backend + frontend)
+- [x] QUAN-14: Review Gate UI and approval workflow (backend + frontend)
+- [x] QUAN-15: Simulation persistence and /simulate endpoint (backend + frontend)
+- [x] QUAN-38: Role-based authorization for calibrate/reviews/simulate/reads
+- [x] QUAN-40: Minimal bare assessment creation
+- [x] QUAN-44: Simulation results frontend
+- [x] QUAN-45: Organisation member invite/accept flow (token hash, cross-org memberships)
+- [x] QUAN-48: Calibrate trigger & full lifecycle reachability (Dashboard -> Create -> Answer -> Calibrate -> Approve -> Simulate)
+- [x] QUAN-49: Multi-organisation frontend role scoping documented (ADR-016); backend per-org authorization verified
+- [x] QUAN-50: Scoped row assertions in `backend/tests/test_simulation_engine.py` to prevent global count interference
+- [x] QUAN-51: Dedicated `aeg8_test` database provisioned in Postgres (ADR-017)
+- [x] Security Hardening: `.env` file permissions set to 600, `.gitignore` entries comprehensive, `docker-compose.yml` DB credentials parameterized
+- [x] Git & Docs: `CLAUDE.md` push targets updated to reference `master` branch; archive bundles ignored

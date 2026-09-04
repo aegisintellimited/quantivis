@@ -44,7 +44,7 @@ session ends.
 
 ## Hard rule: tests before push, no exceptions
 
-Before any git push to main:
+Before any git push to master:
 - Backend: run `cd backend && python3 -m pytest tests/ -v`. Currently
   only `tests/test_auth.py` exists (3 tests, SQLite-based). If you add
   backend logic, add corresponding tests in the same session — don't
@@ -61,7 +61,7 @@ Before any git push to main:
   beyond styling, say so in your summary rather than implying it was
   verified.
 
-## Required: plain-English summary before every push to main
+## Required: plain-English summary before every push to master
 
 Every time, regardless of size, write a short summary covering:
 - What changed, in plain language
@@ -161,11 +161,11 @@ of the following as active:
 
 ## Risk tiers — this determines how much ceremony a change needs
 
-**Low risk — tests pass, summary written, push straight to main**
+**Low risk — tests pass, summary written, push straight to master**
 UI-only changes, copy/label fixes, documentation, README edits,
 dead code removal.
 
-**High risk — requires an explicit go-ahead from Oluleke before touching main**
+**High risk — requires an explicit go-ahead from Oluleke before touching master**
 Anything involving:
 - Credentials, secrets, JWT keys, or `.env` contents
 - **`quantivis_core` simulation math once it exists** — the Monte Carlo
@@ -186,10 +186,10 @@ Anything involving:
   organisation's assessment is pinned to (ADR-011)
 
 For these:
-- Work on a feature branch, not main directly.
+- Work on a feature branch, not master directly.
 - In your summary, explicitly answer: "What's the blast radius if this
   is wrong?"
-- Stop and wait. Do not push to main, and do not tell Oluleke to
+- Stop and wait. Do not push to master, and do not tell Oluleke to
   rebuild, until he responds with explicit go-ahead in chat. Silence is
   not consent.
 
@@ -198,7 +198,7 @@ If unsure which tier a change falls into, default to high risk.
 ## Plan before starting — for major or high-risk work specifically
 
 The Risk Tiers section above governs what happens before a push to
-main. This section governs something earlier: before you *start*
+master. This section governs something earlier: before you *start*
 writing any implementation code for major or high-risk work, produce a
 short written plan and get explicit go-ahead — not just before merging
 it.

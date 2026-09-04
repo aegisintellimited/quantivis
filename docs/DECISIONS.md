@@ -53,3 +53,19 @@ Record significant engineering decisions in chronological order.
   FAIR values are stored; the fraction is computed transiently and
   must never be presented as a probability for TEF or Loss Magnitude,
   only for Vulnerability.
+- ADR-016 — Multi-organisation frontend role resolution (QUAN-49):
+  Frontend trigger panels (`SimulationTriggerPanel`, `CalibrateTriggerPanel`)
+  derive displayed role from the user's primary membership
+  (`currentUser.memberships[0]`). This is recognized as an accepted UI
+  simplification for the single-tenant MVP, not a security boundary; the
+  backend strictly enforces per-organisation authorization via `_require_role`
+  scoped to `assessment.organisation_id` (returning 403 on mismatched role).
+  Multi-org active organisation context and scoped frontend gating are
+  tracked as post-MVP enhancements.
+- ADR-017 — Test database isolation strategy (QUAN-51):
+  A dedicated test database `aeg8_test` is provisioned alongside `aeg8`
+  on the Postgres instance. Current automated test suites isolate test data
+  safely using outer-transaction rollback savepoints (backend Pytest) and
+  scoped ID-based teardown (`testTeardownOnlyDb.ts` in Vitest). Complete
+  routing of all test runners exclusively to `aeg8_test` is scheduled
+  before multi-developer staging deployment.

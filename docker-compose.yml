@@ -1,19 +1,17 @@
-version: "3.9"
-
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: aeg8
-      POSTGRES_PASSWORD: aeg8_dev_password
-      POSTGRES_DB: aeg8
+      POSTGRES_USER: ${POSTGRES_USER:-aeg8}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aeg8_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-aeg8}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - aeg8_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aeg8"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aeg8}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -23,7 +21,8 @@ services:
       context: ./backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: postgresql+psycopg://aeg8:aeg8_dev_password@db:5432/aeg8
+      PYTHONPATH: /app
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aeg8}:${POSTGRES_PASSWORD:-aeg8_dev_password}@db:5432/${POSTGRES_DB:-aeg8}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-secret-change-me}
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: "60"
