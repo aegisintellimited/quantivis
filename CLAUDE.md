@@ -339,3 +339,82 @@ Capital, uniform min/ml/max loss scaling, etc.) without first explaining
 the genuine technical contradiction that requires it, identifying the
 affected ADR, proposing the smallest necessary change, and waiting for
 explicit approval before making a structural change.
+
+---
+
+# Addendum — Multi-tool operating model (added 2026-09-04)
+
+Everything above this section still applies in full — risk tiers, the
+plan-before-starting gate, Known Landmines, the verification standard,
+data hygiene, all of it. This addendum only covers what changes now
+that implementation work happens in a different tool than the one
+directing it.
+
+## The split
+
+- **Claude (this conversation, via claude.ai)** is the architect: plans
+  are proposed and reviewed here, decisions get made here, Linear is
+  the source of record and is kept accurate from here.
+- **Antigravity (Google's CLI agent)** is the implementer: it now does
+  the actual coding, testing, and committing on this VPS, in this same
+  repo.
+
+Both tools share the same filesystem, the same git repo, and now the
+same Linear workspace. Neither tool has visibility into the other's
+conversation history — only into the state each leaves behind (git,
+Linear, the running containers). Treat the other tool the way you'd
+treat a second developer working the same repo: coordinate through
+the artifacts (commits, Linear tickets, this file), not through shared
+memory that doesn't actually exist.
+
+## What this means in practice, for whichever tool is reading this
+
+1. **Before starting any non-trivial task, check recent git log and
+   the relevant Linear ticket's current state directly** — don't
+   assume you have the full picture just because you have the file
+   open. The other tool may have made changes since you last looked.
+
+2. **Do not assume a plan was approved unless the approval is visible
+   somewhere durable** — a Linear ticket description, a commit message,
+   this file. A plan discussed in one tool's conversation is invisible
+   to the other tool and to whoever picks up the work next.
+
+3. **High-risk work (per the existing risk tiers) still requires
+   explicit human approval before implementation, regardless of which
+   tool is doing the work.** If you are Antigravity and Oluleke asks
+   for something that touches the calibration engine, quantivis_core,
+   migrations, or infrastructure, and you don't have a clear,
+   already-approved plan on record (in Linear or from Oluleke directly)
+   — say so and ask, the same way Claude Code has been doing all
+   session. Don't assume architectural review happened elsewhere just
+   because Oluleke sounds confident about what he wants.
+
+4. **Both tools should log real findings to Linear directly, as they
+   happen** — this project's whole working record depends on Linear
+   being the shared source of truth, not any one tool's own memory.
+   If you have Linear MCP access, use it the same way this session has
+   throughout: verify a ticket's real current state before updating it,
+   don't take a prior summary's word for what's already there.
+
+5. **If you (either tool) find evidence of work you don't have context
+   for** — an unfamiliar commit, an unreviewed change in the working
+   tree, a Linear ticket referencing a decision you don't recognize —
+   **stop and report it plainly rather than building on top of it or
+   silently reconciling it.** This already happened once this session
+   (a stray `agy` tool transcript surfaced mid-conversation) and was
+   handled correctly by treating it as a real discontinuity worth
+   investigating, not ignoring. Do the same.
+
+6. **Uncommitted changes are fair game for the other tool to discard**
+   if they weren't part of an approved plan. Don't leave speculative or
+   unreviewed work sitting in the working tree assuming it'll be picked
+   up later — either get it reviewed and committed, or don't start it.
+
+## One standing instruction specific to this handover
+
+Antigravity should be pointed at this same CLAUDE.md file (already
+confirmed to be the one actually in the VPS repo) — not a separate
+copy, not a paraphrase. If Antigravity's own tooling requires its
+config in a different location or format, that config should reference
+or include this file's actual content, not restate it from memory.
+
