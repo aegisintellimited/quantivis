@@ -23,11 +23,12 @@ from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app import review_gate as rg
-from app.assessment_models import Assessment, AssessmentRiskModelSelection
+from app.assessment_models import Assessment, AssessmentControlResponse, AssessmentRiskModelSelection
 from app.calibration_engine import calibrate_assessment
 from app.database import engine
 from app.knowledge_models import KnowledgeBaseVersion, RiskModel
 from app.models import Organisation, User
+from app.simulation_adapter import load_baseline_simulation_inputs, load_simulation_inputs
 from app.simulation_models import SimulationRun, SimulationScenarioResult
 from quantivis_core.simulation import run_simulation
 
@@ -86,7 +87,7 @@ def _all_real_risk_model_ids(db, kb_id):
     ]
 
 
-def _make_approved_assessment(db, org, user, kb_id, risk_model_ids):
+def _make_approved_assessment(db, org, user, kb_id, risk_model_ids, control_responses=None):
     """Real assessment, all real risk models selected (QUAN-40's own
     auto-select-all behavior), calibrated and approved via the real
     business-logic functions -- matching test_simulation_adapter_e2e.py's
@@ -98,6 +99,10 @@ def _make_approved_assessment(db, org, user, kb_id, risk_model_ids):
     db.add(assessment)
     for rm_id in risk_model_ids:
         db.add(AssessmentRiskModelSelection(id=uuid.uuid4(), assessment_id=assessment.id, risk_model_id=rm_id))
+    for control_code, maturity_level in (control_responses or {}).items():
+        db.add(AssessmentControlResponse(
+            id=uuid.uuid4(), assessment_id=assessment.id, control_code=control_code, maturity_level=maturity_level
+        ))
     db.commit()
     db.refresh(assessment)
 
@@ -315,4 +320,168 @@ def test_mid_transaction_failure_rolls_back_everything(db, org_and_user, monkeyp
         == 0
     )
     assert db.query(SimulationScenarioResult).count() == pre_results_count
+
+
+def test_zero_control_identity_produces_exact_baseline_equality(db, org_and_user):
+    """QUAN-53 mandatory acceptance test:
+    When an assessment has no effective controls (all controls default to
+    not_implemented), calibrated parameters exactly equal Reference Model v1
+    baseline values.
+    Under Common Random Numbers (seed=42), the simulation engine MUST produce:
+      Baseline EAL == Residual EAL
+      Delta EAL == 0
+      Delta P95 == 0
+      Delta P99 == 0
+    This proves bit-exact CRN alignment and mathematical identity on the real
+    database and engine path.
+    """
+    org, user = org_and_user
+    kb_id = _real_kb_version_id(db)
+    risk_model_ids = _all_real_risk_model_ids(db, kb_id)
+    # Zero controls submitted -- all resolve to not_implemented
+    assessment = _make_approved_assessment(db, org, user, kb_id, risk_model_ids, control_responses={})
+
+    simulation_run = se.run_and_persist_simulation(db, assessment.id)
+
+    # Headline financial metrics must match bit-for-bit (within float tolerance)
+    assert simulation_run.baseline_eal_mean is not None
+    assert simulation_run.eal_mean is not None
+    assert float(simulation_run.baseline_eal_mean) == pytest.approx(float(simulation_run.eal_mean), abs=1e-6)
+    assert float(simulation_run.baseline_eal_median) == pytest.approx(float(simulation_run.eal_median), abs=1e-6)
+    assert float(simulation_run.baseline_p95) == pytest.approx(float(simulation_run.p95), abs=1e-6)
+    assert float(simulation_run.baseline_p99) == pytest.approx(float(simulation_run.p99), abs=1e-6)
+
+    # Derived deltas must be exactly zero
+    delta_eal = float(simulation_run.baseline_eal_mean) - float(simulation_run.eal_mean)
+    delta_p95 = float(simulation_run.baseline_p95) - float(simulation_run.p95)
+    delta_p99 = float(simulation_run.baseline_p99) - float(simulation_run.p99)
+    assert delta_eal == pytest.approx(0.0, abs=1e-6)
+    assert delta_p95 == pytest.approx(0.0, abs=1e-6)
+    assert delta_p99 == pytest.approx(0.0, abs=1e-6)
+
+    # Every scenario's baseline metrics must match its residual metrics
+    scenario_results = (
+        db.query(SimulationScenarioResult)
+        .filter(SimulationScenarioResult.simulation_run_id == simulation_run.id)
+        .all()
+    )
+    assert len(scenario_results) == 8
+    for r in scenario_results:
+        assert r.baseline_mean is not None
+        assert float(r.baseline_mean) == pytest.approx(float(r.mean), abs=1e-6)
+        assert float(r.baseline_median) == pytest.approx(float(r.median), abs=1e-6)
+        assert float(r.baseline_p95) == pytest.approx(float(r.p95), abs=1e-6)
+        assert float(r.baseline_p99) == pytest.approx(float(r.p99), abs=1e-6)
+
+
+def test_known_control_effect_reduces_residual_risk(db, org_and_user):
+    """QUAN-53 mandatory acceptance test:
+    Deterministic fixture where controls with known, verified efficacy
+    (MFA, SAT, Backups, EDR at advanced maturity) are active.
+    The expected result is:
+      Residual Risk < Baseline Risk
+      Baseline EAL > Residual EAL (Delta EAL > 0)
+      Baseline P95 > Residual P95 (Delta P95 > 0)
+      Baseline P99 > Residual P99 (Delta P99 > 0)
+    """
+    org, user = org_and_user
+    kb_id = _real_kb_version_id(db)
+    risk_model_ids = _all_real_risk_model_ids(db, kb_id)
+
+    controls = {
+        "mfa": "advanced",
+        "security_awareness_training": "advanced",
+        "offline_immutable_backups": "advanced",
+        "edr": "advanced",
+    }
+    assessment = _make_approved_assessment(db, org, user, kb_id, risk_model_ids, control_responses=controls)
+
+    simulation_run = se.run_and_persist_simulation(db, assessment.id)
+
+    baseline_eal = float(simulation_run.baseline_eal_mean)
+    residual_eal = float(simulation_run.eal_mean)
+    baseline_p95 = float(simulation_run.baseline_p95)
+    residual_p95 = float(simulation_run.p95)
+    baseline_p99 = float(simulation_run.baseline_p99)
+    residual_p99 = float(simulation_run.p99)
+
+    # Residual risk must be strictly less than baseline risk
+    assert residual_eal < baseline_eal
+    assert residual_p95 < baseline_p95
+    assert residual_p99 < baseline_p99
+
+    # Estimated Financial Risk Reduction must be strictly positive
+    delta_eal = baseline_eal - residual_eal
+    delta_p95 = baseline_p95 - residual_p95
+    delta_p99 = baseline_p99 - residual_p99
+    assert delta_eal > 0
+    assert delta_p95 > 0
+    assert delta_p99 > 0
+
+    # Scenario-level: targeted scenarios (e.g. ransomware, account_takeover_bec)
+    # must show baseline_mean > mean
+    risk_model_code_by_id = {
+        rm.id: rm.code for rm in
+        db.query(RiskModel).filter(RiskModel.knowledge_base_version_id == kb_id).all()
+    }
+    scenario_results = (
+        db.query(SimulationScenarioResult)
+        .filter(SimulationScenarioResult.simulation_run_id == simulation_run.id)
+        .all()
+    )
+    for r in scenario_results:
+        code = risk_model_code_by_id[r.risk_model_id]
+        if code in ("ransomware", "account_takeover_bec"):
+            assert float(r.mean) < float(r.baseline_mean), f"Scenario {code} expected lower residual risk"
+
+
+def test_common_random_numbers_aligned_draw_streams(db, org_and_user):
+    """QUAN-53 CRN verification test:
+    Proves that baseline and residual simulations draw from aligned random number streams:
+    1. Same intended random streams (seed=42, fresh default_rng per call).
+    2. Identical scenario ordering throughout (sequence_number 1 to 8).
+    3. fx_draws across all 10,000 trials are bit-for-bit identical between baseline and residual.
+    4. Deterministic repeatable execution: running the paired simulation twice produces
+       identical baseline results and identical residual results.
+    """
+    org, user = org_and_user
+    kb_id = _real_kb_version_id(db)
+    risk_model_ids = _all_real_risk_model_ids(db, kb_id)
+
+    assessment = _make_approved_assessment(
+        db, org, user, kb_id, risk_model_ids, control_responses={"mfa": "advanced"}
+    )
+
+    baseline_inputs = load_baseline_simulation_inputs(db, kb_id)
+    calibrated_inputs = load_simulation_inputs(db, assessment.id)
+
+    # 1. Scenario ordering alignment
+    baseline_codes = [s.code for s in baseline_inputs["scenarios"]]
+    calibrated_codes = [s.code for s in calibrated_inputs["scenarios"]]
+    assert baseline_codes == calibrated_codes
+    assert [s.sequence_number for s in baseline_inputs["scenarios"]] == list(range(1, 9))
+    assert [s.sequence_number for s in calibrated_inputs["scenarios"]] == list(range(1, 9))
+
+    # 2. FX draw stream alignment
+    kb = db.get(KnowledgeBaseVersion, kb_id)
+    fx_args = (float(kb.fx_min), float(kb.fx_ml), float(kb.fx_max), float(kb.base_fx))
+
+    base_res = run_simulation(
+        baseline_inputs["scenarios"], *fx_args, n_trials=se.N_TRIALS, seed=se.SEED,
+        correlation_matrix=baseline_inputs["correlation_matrix"], cascade_rules=baseline_inputs["cascade_rules"],
+    )
+    calib_res = run_simulation(
+        calibrated_inputs["scenarios"], *fx_args, n_trials=se.N_TRIALS, seed=se.SEED,
+        correlation_matrix=calibrated_inputs["correlation_matrix"], cascade_rules=calibrated_inputs["cascade_rules"],
+    )
+
+    # Identical FX draws across all 10,000 trials
+    np.testing.assert_array_equal(base_res.fx_draws, calib_res.fx_draws)
+
+    # 3. Deterministic repeatable execution
+    run_1 = se.run_and_persist_simulation(db, assessment.id)
+    run_2 = se.run_and_persist_simulation(db, assessment.id)
+    assert float(run_1.baseline_eal_mean) == pytest.approx(float(run_2.baseline_eal_mean))
+    assert float(run_1.eal_mean) == pytest.approx(float(run_2.eal_mean))
+
 

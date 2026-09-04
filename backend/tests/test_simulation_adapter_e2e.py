@@ -51,7 +51,11 @@ from app.calibration_engine import calibrate_assessment
 from app.database import engine
 from app.knowledge_models import KnowledgeBaseVersion, RiskModel
 from app.models import Organisation, User
-from app.simulation_adapter import ScenarioReferenceNotInAssessmentError, load_simulation_inputs
+from app.simulation_adapter import (
+    ScenarioReferenceNotInAssessmentError,
+    load_baseline_simulation_inputs,
+    load_simulation_inputs,
+)
 from quantivis_core.simulation import run_simulation
 
 REAL_KB_LABEL = "v1.0"
@@ -367,3 +371,43 @@ def test_load_simulation_inputs_raises_named_error_for_cascade_row_referencing_o
 
     with pytest.raises(ScenarioReferenceNotInAssessmentError, match="CalibratedCascadeRule"):
         load_simulation_inputs(db, assessment.id)
+
+
+def test_baseline_simulation_inputs_matches_adapter_reference_v1_bit_exact(db):
+    """QUAN-53: proves that load_baseline_simulation_inputs() directly produces
+    the exact bit-for-bit outputs matching adapter_reference_v1 fixture (which
+    was hand-generated from the real Reference Model v1 baseline tables)."""
+    if not FIXTURE_PATH.exists():
+        pytest.skip(f"adapter_reference_v1 fixture not found at {FIXTURE_PATH}")
+
+    kb = db.query(KnowledgeBaseVersion).filter(KnowledgeBaseVersion.label == REAL_KB_LABEL).one()
+    baseline_inputs = load_baseline_simulation_inputs(db, kb.id)
+
+    assert len(baseline_inputs["scenarios"]) == 8
+    # Scenarios must be in strict sequence_number order
+    assert [s.sequence_number for s in baseline_inputs["scenarios"]] == list(range(1, 9))
+
+    result = run_simulation(
+        baseline_inputs["scenarios"],
+        float(kb.fx_min), float(kb.fx_ml), float(kb.fx_max), float(kb.base_fx),
+        n_trials=N_TRIALS,
+        seed=SEED,
+        correlation_matrix=baseline_inputs["correlation_matrix"],
+        cascade_rules=baseline_inputs["cascade_rules"],
+    )
+
+    ref = np.load(FIXTURE_PATH)
+    np.testing.assert_array_equal(result.total_loss, ref["total_loss"])
+    np.testing.assert_array_equal(result.fx_draws, ref["fx_draws"])
+    np.testing.assert_array_equal(result.events_by_scenario, ref["events_by_scenario"])
+
+    for s in baseline_inputs["scenarios"]:
+        np.testing.assert_array_equal(
+            result.per_scenario_losses[s.code],
+            ref[f"scenario_loss__{s.code}"],
+        )
+        np.testing.assert_array_equal(
+            result.per_scenario_secondary[s.code],
+            ref[f"scenario_secondary__{s.code}"],
+        )
+

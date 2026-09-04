@@ -50,6 +50,13 @@ class SimulationRun(Base):
     p95: Mapped[float | None] = mapped_column(Numeric, nullable=True)
     p99: Mapped[float | None] = mapped_column(Numeric, nullable=True)
 
+    # Reference Model v1 baseline exposure metrics (QUAN-53) -- inherent risk
+    # gross of insurance (ADR-010), calculated from the same simulation execution.
+    baseline_eal_mean: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_eal_median: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_p95: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_p99: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+
 
 class SimulationScenarioResult(Base):
     __tablename__ = "simulation_scenario_results"
@@ -62,6 +69,12 @@ class SimulationScenarioResult(Base):
     p95: Mapped[float] = mapped_column(Numeric, nullable=False)
     p99: Mapped[float] = mapped_column(Numeric, nullable=False)
     contribution_pct: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+
+    # Reference Model v1 baseline scenario metrics (QUAN-53)
+    baseline_mean: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_median: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_p95: Mapped[float | None] = mapped_column(Numeric, nullable=True)
+    baseline_p99: Mapped[float | None] = mapped_column(Numeric, nullable=True)
 
 
 # --- Decision Analytics (ADR-009) ---

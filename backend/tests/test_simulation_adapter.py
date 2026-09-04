@@ -21,7 +21,9 @@ import pytest
 from app.assessment_models import CalibratedCascadeRule, CalibratedScenario
 from app.knowledge_models import RiskModel
 from app.simulation_adapter import (
+    MissingBaselineValueError,
     MissingCalibratedValueError,
+    build_baseline_scenario,
     build_cascade_rule,
     build_correlation_matrix,
     build_scenario,
@@ -124,6 +126,69 @@ class TestBuildScenario:
             build_scenario(cs, _make_risk_model())
         assert "fx_share" in str(exc_info.value)
         assert "secondary_loss_max" in str(exc_info.value)
+
+
+def _make_baseline_risk_model(**overrides) -> RiskModel:
+    defaults = dict(
+        id=uuid.uuid4(),
+        knowledge_base_version_id=uuid.uuid4(),
+        code="ransomware",
+        name="Ransomware / destructive malware",
+        sequence_number=3,
+        baseline_tef_min=0.5,
+        baseline_tef_ml=2.0,
+        baseline_tef_max=6.0,
+        baseline_vulnerability=0.35,
+        baseline_primary_loss_min=1_000_000.0,
+        baseline_primary_loss_ml=5_000_000.0,
+        baseline_primary_loss_max=20_000_000.0,
+        baseline_fx_share=0.1,
+        baseline_secondary_probability=0.25,
+        baseline_secondary_loss_min=100_000.0,
+        baseline_secondary_loss_ml=500_000.0,
+        baseline_secondary_loss_max=2_000_000.0,
+        baseline_confidence="Medium",
+    )
+    defaults.update(overrides)
+    return RiskModel(**defaults)
+
+
+class TestBuildBaselineScenario:
+    def test_maps_every_field_correctly(self):
+        rm = _make_baseline_risk_model()
+
+        scenario = build_baseline_scenario(rm)
+
+        assert scenario.code == "ransomware"
+        assert scenario.name == "Ransomware / destructive malware"
+        assert scenario.sequence_number == 3
+        assert scenario.tef_min == 0.5
+        assert scenario.tef_ml == 2.0
+        assert scenario.tef_max == 6.0
+        assert scenario.vulnerability == 0.35
+        assert scenario.primary_loss_min == 1_000_000.0
+        assert scenario.primary_loss_ml == 5_000_000.0
+        assert scenario.primary_loss_max == 20_000_000.0
+        assert scenario.fx_share == 0.1
+        assert scenario.secondary_probability == 0.25
+        assert scenario.secondary_loss_min == 100_000.0
+        assert scenario.secondary_loss_ml == 500_000.0
+        assert scenario.secondary_loss_max == 2_000_000.0
+        assert scenario.confidence == "Medium"
+
+    def test_missing_required_baseline_raises_missing_baseline_value_error(self):
+        rm = _make_baseline_risk_model(baseline_vulnerability=None)
+        with pytest.raises(MissingBaselineValueError) as exc_info:
+            build_baseline_scenario(rm)
+        assert "baseline_vulnerability" in str(exc_info.value)
+        assert "ransomware" in str(exc_info.value)
+
+    def test_missing_multiple_values_reports_all_of_them(self):
+        rm = _make_baseline_risk_model(baseline_tef_min=None, baseline_primary_loss_max=None)
+        with pytest.raises(MissingBaselineValueError) as exc_info:
+            build_baseline_scenario(rm)
+        assert "baseline_tef_min" in str(exc_info.value)
+        assert "baseline_primary_loss_max" in str(exc_info.value)
 
 
 class TestBuildCascadeRule:

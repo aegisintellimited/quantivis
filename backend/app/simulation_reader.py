@@ -49,6 +49,11 @@ class SimulationScenarioResultOut(BaseModel):
     p95: float
     p99: float
     contribution_pct: float | None
+    baseline_mean: float | None = None
+    baseline_median: float | None = None
+    baseline_p95: float | None = None
+    baseline_p99: float | None = None
+    realised_reduction_mean: float | None = None
 
 
 class SimulationRunOut(BaseModel):
@@ -65,6 +70,15 @@ class SimulationRunOut(BaseModel):
     eal_median: float | None
     p95: float | None
     p99: float | None
+    # Reference Model v1 baseline exposure metrics (inherent risk)
+    baseline_eal_mean: float | None = None
+    baseline_eal_median: float | None = None
+    baseline_p95: float | None = None
+    baseline_p99: float | None = None
+    # Derived Estimated Financial Risk Reduction (ΔEAL, ΔP95, ΔP99)
+    realised_reduction_eal_mean: float | None = None
+    realised_reduction_p95: float | None = None
+    realised_reduction_p99: float | None = None
     scenario_results: list[SimulationScenarioResultOut]
 
 
@@ -105,18 +119,36 @@ def build_simulation_run_out(db: Session, simulation_run: SimulationRun) -> Simu
         key=lambda pair: pair[0].sequence_number,
     )
 
-    scenario_results = [
-        SimulationScenarioResultOut(
-            risk_model_code=risk_model.code,
-            risk_model_name=risk_model.name,
-            mean=float(row.mean),
-            median=float(row.median),
-            p95=float(row.p95),
-            p99=float(row.p99),
-            contribution_pct=_maybe_float(row.contribution_pct),
+    scenario_results = []
+    for risk_model, row in by_sequence:
+        mean = float(row.mean)
+        baseline_mean = _maybe_float(row.baseline_mean)
+        scenario_results.append(
+            SimulationScenarioResultOut(
+                risk_model_code=risk_model.code,
+                risk_model_name=risk_model.name,
+                mean=mean,
+                median=float(row.median),
+                p95=float(row.p95),
+                p99=float(row.p99),
+                contribution_pct=_maybe_float(row.contribution_pct),
+                baseline_mean=baseline_mean,
+                baseline_median=_maybe_float(row.baseline_median),
+                baseline_p95=_maybe_float(row.baseline_p95),
+                baseline_p99=_maybe_float(row.baseline_p99),
+                realised_reduction_mean=(
+                    baseline_mean - mean if baseline_mean is not None else None
+                ),
+            )
         )
-        for risk_model, row in by_sequence
-    ]
+
+    eal_mean = _maybe_float(simulation_run.eal_mean)
+    p95 = _maybe_float(simulation_run.p95)
+    p99 = _maybe_float(simulation_run.p99)
+
+    baseline_eal_mean = _maybe_float(simulation_run.baseline_eal_mean)
+    baseline_p95 = _maybe_float(simulation_run.baseline_p95)
+    baseline_p99 = _maybe_float(simulation_run.baseline_p99)
 
     return SimulationRunOut(
         id=simulation_run.id,
@@ -128,10 +160,29 @@ def build_simulation_run_out(db: Session, simulation_run: SimulationRun) -> Simu
         knowledge_base_version_id=simulation_run.knowledge_base_version_id,
         started_at=simulation_run.started_at,
         completed_at=simulation_run.completed_at,
-        eal_mean=_maybe_float(simulation_run.eal_mean),
+        eal_mean=eal_mean,
         eal_median=_maybe_float(simulation_run.eal_median),
-        p95=_maybe_float(simulation_run.p95),
-        p99=_maybe_float(simulation_run.p99),
+        p95=p95,
+        p99=p99,
+        baseline_eal_mean=baseline_eal_mean,
+        baseline_eal_median=_maybe_float(simulation_run.baseline_eal_median),
+        baseline_p95=baseline_p95,
+        baseline_p99=baseline_p99,
+        realised_reduction_eal_mean=(
+            baseline_eal_mean - eal_mean
+            if baseline_eal_mean is not None and eal_mean is not None
+            else None
+        ),
+        realised_reduction_p95=(
+            baseline_p95 - p95
+            if baseline_p95 is not None and p95 is not None
+            else None
+        ),
+        realised_reduction_p99=(
+            baseline_p99 - p99
+            if baseline_p99 is not None and p99 is not None
+            else None
+        ),
         scenario_results=scenario_results,
     )
 

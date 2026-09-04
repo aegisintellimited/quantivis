@@ -248,4 +248,44 @@ describe("QUAN-44: simulation results page (real HTTP, no mocking)", () => {
     // and, critically, no simulation actually ran
     expect(screen.getByText("No simulation has been run yet")).toBeInTheDocument();
   });
+
+  it("QUAN-53: displays Baseline Exposure, Residual Exposure, and Estimated Financial Risk Reduction with gross-of-insurance qualifiers", async () => {
+    const user = await seedRegisteredUser("results-quan53");
+    trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+    const assessmentId = await seedSimulatedAssessment(user);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    localStorage.setItem("aeg8_token", user.token);
+    renderPage(assessmentId);
+
+    await waitFor(() => {
+      expect(screen.getByText("Programme Value Summary")).toBeInTheDocument();
+    });
+
+    // Executive comparison pillars
+    expect(screen.getByText("Baseline Exposure")).toBeInTheDocument();
+    expect(screen.getByText("Residual Exposure")).toBeInTheDocument();
+    expect(screen.getByText("Estimated Financial Risk Reduction")).toBeInTheDocument();
+
+    // Required labels with gross-of-insurance qualifiers (ADR-010)
+    expect(screen.getByText("Baseline Expected Annual Loss (before insurance recovery)")).toBeInTheDocument();
+    expect(screen.getByText("Residual Expected Annual Loss (before insurance recovery)")).toBeInTheDocument();
+    expect(screen.getByText("Estimated Financial Risk Reduction (before insurance recovery)")).toBeInTheDocument();
+
+    // Scenario-level baseline and reduction
+    expect(screen.getAllByText("Baseline EAL (before insurance recovery)").length).toBe(8);
+    expect(screen.getAllByText("Estimated Risk Reduction (before insurance recovery)").length).toBe(8);
+
+    // Disclaimer and banned phrasing checks
+    expect(
+      screen.getByText(
+        "A modelled reduction in expected annual loss across simulated trials — not a prediction or commercial guarantee."
+      )
+    ).toBeInTheDocument();
+
+    // Banned phrasing: never claim money saved or avoided loss
+    expect(screen.queryByText(/money saved/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/avoided loss/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/actual savings/i)).not.toBeInTheDocument();
+  });
 });

@@ -1,8 +1,8 @@
 import type { SimulationScenarioResultOut } from "../api/simulations";
-import { LossFigure } from "./LossFigure";
+import { formatNaira, LossFigure } from "./LossFigure";
 
 /**
- * QUAN-44: one risk scenario's simulated result. contribution_pct's
+ * QUAN-44 / QUAN-53: one risk scenario's simulated result. contribution_pct's
  * framing deliberately matches ResidualExposureFraction.tsx's own
  * "modelled result, not a real-world measurement" register -- this
  * page must not reintroduce the "risk score" framing QUAN-14 banned.
@@ -24,6 +24,25 @@ export function ScenarioResultCard({ result }: { result: SimulationScenarioResul
         <LossFigure kind="p95" value={result.p95} />
         <LossFigure kind="p99" value={result.p99} />
       </div>
+
+      {result.baseline_mean !== null && result.realised_reduction_mean !== null && (
+        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-white/5 pt-4 sm:grid-cols-2">
+          <div>
+            <div className="text-xs uppercase tracking-wide text-slate-500">
+              Baseline EAL (before insurance recovery)
+            </div>
+            <div className="mt-1 font-mono text-sm text-slate-300">{formatNaira(result.baseline_mean)}</div>
+          </div>
+          <div>
+            <div className="text-xs uppercase tracking-wide text-emerald-400/80">
+              Estimated Risk Reduction (before insurance recovery)
+            </div>
+            <div className="mt-1 font-mono text-sm text-emerald-300">
+              {formatNaira(result.realised_reduction_mean)}
+            </div>
+          </div>
+        </div>
+      )}
 
       {result.contribution_pct !== null && (
         <div className="mt-4 border-t border-white/5 pt-4">

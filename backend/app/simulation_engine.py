@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.assessment_models import Assessment
 from app.knowledge_models import KnowledgeBaseVersion, RiskModel
-from app.simulation_adapter import load_simulation_inputs
+from app.simulation_adapter import load_baseline_simulation_inputs, load_simulation_inputs
 from app.simulation_models import SimulationRun, SimulationScenarioResult
 from quantivis_core.simulation import run_simulation
 
@@ -52,13 +52,13 @@ class AssessmentNotApprovedError(SimulationEngineError):
 
 def run_and_persist_simulation(db: Session, assessment_id: uuid.UUID) -> SimulationRun:
     """
-    Run assessment_id's approved calibration through quantivis_core and
-    persist the result as one SimulationRun + N SimulationScenarioResult
-    rows (N = number of the assessment's calibrated scenarios), written
-    atomically. Raises without any side effect if the assessment doesn't
-    exist or isn't approved. Re-running on an already-simulated
-    assessment adds another independent SimulationRun row -- append-only,
-    per QUAN-15 decision 6; nothing here marks a prior run superseded.
+    Run assessment_id's approved calibration AND its Reference Model v1 baseline
+    through quantivis_core using Common Random Numbers (seed=42).
+    Persists the paired result as one SimulationRun + N SimulationScenarioResult
+    rows (N = number of the assessment's scenarios), written atomically.
+    Raises without any side effect if the assessment doesn't exist or isn't approved.
+    Re-running on an already-simulated assessment adds another independent
+    SimulationRun row -- append-only, per QUAN-15 decision 6.
     """
     assessment = db.get(Assessment, assessment_id)
     if assessment is None:
@@ -69,14 +69,16 @@ def run_and_persist_simulation(db: Session, assessment_id: uuid.UUID) -> Simulat
             "a simulation may only be run against an approved assessment."
         )
 
-    inputs = load_simulation_inputs(db, assessment.id)
+    kb = db.get(KnowledgeBaseVersion, assessment.knowledge_base_version_id)
+    if kb is None:
+        raise SimulationEngineError(
+            f"KnowledgeBaseVersion {assessment.knowledge_base_version_id} does not exist."
+        )
 
-    # load_simulation_inputs() returns Scenario objects (keyed by code),
-    # not risk_model_id -- deliberately not modifying that already
-    # bit-exact-verified function to add it. RiskModel.code is unique
-    # within a knowledge_base_version_id (the same invariant every other
-    # code-keyed lookup this project relies on already assumes), so a
-    # single extra, ordering-independent query recovers it here.
+    baseline_inputs = load_baseline_simulation_inputs(db, assessment.knowledge_base_version_id)
+    calibrated_inputs = load_simulation_inputs(db, assessment.id)
+
+    # RiskModel.code is unique within a knowledge_base_version_id
     risk_model_id_by_code = {
         code: risk_model_id for risk_model_id, code in
         db.query(RiskModel.id, RiskModel.code)
@@ -84,19 +86,37 @@ def run_and_persist_simulation(db: Session, assessment_id: uuid.UUID) -> Simulat
         .all()
     }
 
-    kb = db.get(KnowledgeBaseVersion, assessment.knowledge_base_version_id)
+    fx_min = float(kb.fx_min)
+    fx_ml = float(kb.fx_ml)
+    fx_max = float(kb.fx_max)
+    base_fx = float(kb.base_fx)
 
     started_at = datetime.now(timezone.utc)
-    result = run_simulation(
-        inputs["scenarios"],
-        float(kb.fx_min), float(kb.fx_ml), float(kb.fx_max), float(kb.base_fx),
+
+    # 1. Baseline / Inherent simulation (Reference Model v1)
+    baseline_result = run_simulation(
+        baseline_inputs["scenarios"],
+        fx_min, fx_ml, fx_max, base_fx,
         n_trials=N_TRIALS,
         seed=SEED,
-        correlation_matrix=inputs["correlation_matrix"],
-        cascade_rules=inputs["cascade_rules"],
+        correlation_matrix=baseline_inputs["correlation_matrix"],
+        cascade_rules=baseline_inputs["cascade_rules"],
     )
+
+    # 2. Calibrated / Residual simulation (CRN: same seed=42, fresh generator inside run_simulation)
+    calibrated_result = run_simulation(
+        calibrated_inputs["scenarios"],
+        fx_min, fx_ml, fx_max, base_fx,
+        n_trials=N_TRIALS,
+        seed=SEED,
+        correlation_matrix=calibrated_inputs["correlation_matrix"],
+        cascade_rules=calibrated_inputs["cascade_rules"],
+    )
+
     completed_at = datetime.now(timezone.utc)
-    eal_mean = float(np.mean(result.total_loss))
+
+    eal_mean = float(np.mean(calibrated_result.total_loss))
+    baseline_eal_mean = float(np.mean(baseline_result.total_loss))
 
     try:
         simulation_run = SimulationRun(
@@ -111,17 +131,23 @@ def run_and_persist_simulation(db: Session, assessment_id: uuid.UUID) -> Simulat
             started_at=started_at,
             completed_at=completed_at,
             eal_mean=eal_mean,
-            eal_median=float(np.median(result.total_loss)),
-            p95=float(np.percentile(result.total_loss, 95)),
-            p99=float(np.percentile(result.total_loss, 99)),
+            eal_median=float(np.median(calibrated_result.total_loss)),
+            p95=float(np.percentile(calibrated_result.total_loss, 95)),
+            p99=float(np.percentile(calibrated_result.total_loss, 99)),
+            baseline_eal_mean=baseline_eal_mean,
+            baseline_eal_median=float(np.median(baseline_result.total_loss)),
+            baseline_p95=float(np.percentile(baseline_result.total_loss, 95)),
+            baseline_p99=float(np.percentile(baseline_result.total_loss, 99)),
         )
         db.add(simulation_run)
         db.flush()
 
-        for scenario in inputs["scenarios"]:
+        for scenario in calibrated_inputs["scenarios"]:
             risk_model_id = risk_model_id_by_code[scenario.code]
-            losses = result.per_scenario_losses[scenario.code]
+            losses = calibrated_result.per_scenario_losses[scenario.code]
+            baseline_losses = baseline_result.per_scenario_losses.get(scenario.code)
             scenario_mean = float(np.mean(losses))
+
             db.add(SimulationScenarioResult(
                 id=uuid.uuid4(),
                 simulation_run_id=simulation_run.id,
@@ -131,6 +157,10 @@ def run_and_persist_simulation(db: Session, assessment_id: uuid.UUID) -> Simulat
                 p95=float(np.percentile(losses, 95)),
                 p99=float(np.percentile(losses, 99)),
                 contribution_pct=(100.0 * scenario_mean / eal_mean) if eal_mean != 0 else 0.0,
+                baseline_mean=float(np.mean(baseline_losses)) if baseline_losses is not None else None,
+                baseline_median=float(np.median(baseline_losses)) if baseline_losses is not None else None,
+                baseline_p95=float(np.percentile(baseline_losses, 95)) if baseline_losses is not None else None,
+                baseline_p99=float(np.percentile(baseline_losses, 99)) if baseline_losses is not None else None,
             ))
         db.flush()
 

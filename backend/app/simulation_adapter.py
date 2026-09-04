@@ -28,7 +28,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from app.assessment_models import CalibratedCascadeRule, CalibratedCorrelation, CalibratedScenario
-from app.knowledge_models import RiskModel
+from app.knowledge_models import CascadeRuleDefault, CorrelationDefault, RiskModel
 from quantivis_core.types import CascadeRule, Scenario
 
 # Every CalibratedScenario column that quantivis_core.types.Scenario
@@ -50,6 +50,21 @@ REQUIRED_CALIBRATED_SCENARIO_COLUMNS = (
     "secondary_loss_max",
 )
 
+REQUIRED_BASELINE_SCENARIO_COLUMNS = (
+    "baseline_tef_min",
+    "baseline_tef_ml",
+    "baseline_tef_max",
+    "baseline_vulnerability",
+    "baseline_primary_loss_min",
+    "baseline_primary_loss_ml",
+    "baseline_primary_loss_max",
+    "baseline_fx_share",
+    "baseline_secondary_probability",
+    "baseline_secondary_loss_min",
+    "baseline_secondary_loss_ml",
+    "baseline_secondary_loss_max",
+)
+
 
 class SimulationAdapterError(Exception):
     """Base class for all simulation_adapter errors."""
@@ -60,6 +75,11 @@ class MissingCalibratedValueError(SimulationAdapterError):
     types.Scenario requires as non-Optional. Mirrors calibration_engine.
     py's MissingBaselineError -- same defensive-check reasoning, applied
     one layer downstream."""
+
+
+class MissingBaselineValueError(SimulationAdapterError):
+    """Raised when a RiskModel is missing a baseline value quantivis_core.
+    types.Scenario requires for Reference Model v1 simulation."""
 
 
 class ScenarioReferenceNotInAssessmentError(SimulationAdapterError):
@@ -108,6 +128,40 @@ def build_scenario(calibrated_scenario: CalibratedScenario, risk_model: RiskMode
         secondary_loss_ml=float(calibrated_scenario.secondary_loss_ml),
         secondary_loss_max=float(calibrated_scenario.secondary_loss_max),
         confidence=calibrated_scenario.confidence,
+    )
+
+
+def build_baseline_scenario(risk_model: RiskModel) -> Scenario:
+    """Map one RiskModel's Reference Model v1 baseline values to a quantivis_core
+    Scenario. Raises MissingBaselineValueError if any field quantivis_core
+    requires as non-Optional is NULL in Postgres."""
+    missing = [
+        column for column in REQUIRED_BASELINE_SCENARIO_COLUMNS
+        if getattr(risk_model, column) is None
+    ]
+    if missing:
+        raise MissingBaselineValueError(
+            f"RiskModel {risk_model.id} ({risk_model.code}) is missing required baseline value(s) "
+            f"{missing} -- cannot build a quantivis_core Scenario without them."
+        )
+
+    return Scenario(
+        code=risk_model.code,
+        name=risk_model.name,
+        sequence_number=risk_model.sequence_number,
+        tef_min=float(risk_model.baseline_tef_min),
+        tef_ml=float(risk_model.baseline_tef_ml),
+        tef_max=float(risk_model.baseline_tef_max),
+        vulnerability=float(risk_model.baseline_vulnerability),
+        primary_loss_min=float(risk_model.baseline_primary_loss_min),
+        primary_loss_ml=float(risk_model.baseline_primary_loss_ml),
+        primary_loss_max=float(risk_model.baseline_primary_loss_max),
+        fx_share=float(risk_model.baseline_fx_share),
+        secondary_probability=float(risk_model.baseline_secondary_probability),
+        secondary_loss_min=float(risk_model.baseline_secondary_loss_min),
+        secondary_loss_ml=float(risk_model.baseline_secondary_loss_ml),
+        secondary_loss_max=float(risk_model.baseline_secondary_loss_max),
+        confidence=risk_model.baseline_confidence,
     )
 
 
@@ -244,3 +298,64 @@ def load_simulation_inputs(db: Session, assessment_id: uuid.UUID) -> dict:
         "cascade_rules": cascade_rules,
         "correlation_matrix": correlation_matrix,
     }
+
+
+def load_baseline_simulation_inputs(db: Session, kb_version_id: uuid.UUID) -> dict:
+    """Load Reference Model v1 baseline simulation inputs for a KnowledgeBaseVersion.
+    Orders by sequence_number throughout (the ordering contract, QUAN-5).
+    Returns dict with 'scenarios' (list[Scenario], ordered), 'cascade_rules'
+    (list[CascadeRule], ordered), and 'correlation_matrix' (np.ndarray,
+    positionally aligned with 'scenarios') -- matching the exact structure
+    load_simulation_inputs() produces for calibrated runs.
+    """
+    risk_models = (
+        db.query(RiskModel)
+        .filter(RiskModel.knowledge_base_version_id == kb_version_id)
+        .order_by(RiskModel.sequence_number)
+        .all()
+    )
+    if not risk_models:
+        raise SimulationAdapterError(
+            f"KnowledgeBaseVersion {kb_version_id} has no risk models -- cannot build baseline simulation inputs."
+        )
+
+    scenarios = [build_baseline_scenario(rm) for rm in risk_models]
+    code_by_risk_model_id = {rm.id: rm.code for rm in risk_models}
+
+    cascade_defaults = (
+        db.query(CascadeRuleDefault)
+        .filter(CascadeRuleDefault.knowledge_base_version_id == kb_version_id)
+        .order_by(CascadeRuleDefault.sequence_number)
+        .all()
+    )
+    cascade_rules = [
+        CascadeRule(
+            trigger_code=code_by_risk_model_id[c.trigger_risk_model_id],
+            affected_code=code_by_risk_model_id[c.affected_risk_model_id],
+            uplift=float(c.default_uplift_min),
+            sequence_number=c.sequence_number,
+        )
+        for c in cascade_defaults
+    ]
+
+    correlation_defaults = (
+        db.query(CorrelationDefault)
+        .filter(CorrelationDefault.knowledge_base_version_id == kb_version_id)
+        .all()
+    )
+    correlations = [
+        (
+            code_by_risk_model_id[c.risk_model_a_id],
+            code_by_risk_model_id[c.risk_model_b_id],
+            float(c.default_coefficient_min),
+        )
+        for c in correlation_defaults
+    ]
+    correlation_matrix = build_correlation_matrix([s.code for s in scenarios], correlations)
+
+    return {
+        "scenarios": scenarios,
+        "cascade_rules": cascade_rules,
+        "correlation_matrix": correlation_matrix,
+    }
+

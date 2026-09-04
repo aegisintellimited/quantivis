@@ -19,9 +19,10 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
+from app.models import User
+
 if TYPE_CHECKING:
     from app.assessment_models import Assessment
-    from app.models import User
 
 
 def _uuid() -> uuid.UUID:

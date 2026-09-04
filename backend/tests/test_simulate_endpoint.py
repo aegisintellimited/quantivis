@@ -254,7 +254,21 @@ def test_read_latest_simulation_matches_what_post_just_created(client, db):
     assert fetched["eal_median"] == posted["eal_median"]
     assert fetched["p95"] == posted["p95"]
     assert fetched["p99"] == posted["p99"]
+    assert fetched["baseline_eal_mean"] == posted["baseline_eal_mean"]
+    assert fetched["baseline_eal_median"] == posted["baseline_eal_median"]
+    assert fetched["baseline_p95"] == posted["baseline_p95"]
+    assert fetched["baseline_p99"] == posted["baseline_p99"]
+    assert fetched["realised_reduction_eal_mean"] == posted["realised_reduction_eal_mean"]
+    assert fetched["realised_reduction_p95"] == posted["realised_reduction_p95"]
+    assert fetched["realised_reduction_p99"] == posted["realised_reduction_p99"]
     assert fetched["scenario_results"] == posted["scenario_results"]
+
+    # QUAN-53: Verify baseline and reduction fields are non-null floats
+    assert posted["baseline_eal_mean"] is not None
+    assert posted["realised_reduction_eal_mean"] is not None
+    for s in posted["scenario_results"]:
+        assert s["baseline_mean"] is not None
+        assert s["realised_reduction_mean"] is not None
 
 
 @pytest.mark.parametrize("role", [Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR])

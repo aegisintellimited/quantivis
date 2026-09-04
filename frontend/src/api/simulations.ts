@@ -16,6 +16,11 @@ export interface SimulationScenarioResultOut {
   p95: number;
   p99: number;
   contribution_pct: number | null;
+  baseline_mean: number | null;
+  baseline_median: number | null;
+  baseline_p95: number | null;
+  baseline_p99: number | null;
+  realised_reduction_mean: number | null;
 }
 
 export interface SimulationRunOut {
@@ -32,6 +37,13 @@ export interface SimulationRunOut {
   eal_median: number | null;
   p95: number | null;
   p99: number | null;
+  baseline_eal_mean: number | null;
+  baseline_eal_median: number | null;
+  baseline_p95: number | null;
+  baseline_p99: number | null;
+  realised_reduction_eal_mean: number | null;
+  realised_reduction_p95: number | null;
+  realised_reduction_p99: number | null;
   scenario_results: SimulationScenarioResultOut[];
 }
 
