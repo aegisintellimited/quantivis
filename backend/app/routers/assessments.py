@@ -30,7 +30,7 @@ not an oversight, and must not be silently narrowed to CISO-only.
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.assessment_models import Assessment, AssessmentRiskModelSelection
@@ -47,6 +47,16 @@ from app.calibration_reader import (
 )
 from app.database import get_db
 from app.deps import get_current_user
+from app.investments import (
+    InvalidControlCodeError,
+    InvalidInvestmentDataError,
+    InvestmentNotFoundError,
+    create_investment,
+    delete_investment,
+    get_investment,
+    list_investments,
+    update_investment,
+)
 from app.knowledge_models import KnowledgeBaseVersion, RiskModel
 from app.models import Organisation, Role, User
 from app.questionnaire import (
@@ -58,7 +68,16 @@ from app.questionnaire import (
     submit_control_responses,
 )
 from app.review_gate import AssessmentNotReadyForReviewError, submit_review
-from app.schemas import AssessmentCreateIn, AssessmentOut, AssessmentSummaryOut, ControlResponsesIn, ReviewDecisionIn
+from app.schemas import (
+    AssessmentCreateIn,
+    AssessmentOut,
+    AssessmentSummaryOut,
+    ControlResponsesIn,
+    ReviewDecisionIn,
+    SecurityInvestmentCreateIn,
+    SecurityInvestmentOut,
+    SecurityInvestmentUpdateIn,
+)
 from app.simulation_engine import (
     AssessmentNotApprovedError,
     SimulationEngineError,
@@ -346,3 +365,95 @@ def read_assessment_calibration(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Calibration data is inconsistent for this assessment.",
         ) from exc
+
+
+# --- Security Investments (QUAN-54) ---
+
+@router.get("/{assessment_id}/investments", response_model=list[SecurityInvestmentOut])
+def read_assessment_investments(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-54: lists all security investments for an assessment.
+    Open to all assessment-authorised roles (RISK_ANALYST, CISO, EXECUTIVE, ADMINISTRATOR)."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR)
+    return list_investments(db, assessment)
+
+
+@router.get("/{assessment_id}/investments/{investment_id}", response_model=SecurityInvestmentOut)
+def read_assessment_investment(
+    assessment_id: uuid.UUID,
+    investment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-54: retrieves a single security investment, strictly scoped to assessment_id.
+    Open to all assessment-authorised roles."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR)
+    try:
+        return get_investment(db, assessment, investment_id)
+    except InvestmentNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/{assessment_id}/investments",
+    response_model=SecurityInvestmentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_assessment_investment(
+    assessment_id: uuid.UUID,
+    payload: SecurityInvestmentCreateIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-54: creates a new security investment line item.
+    Restricted to CISO and ADMINISTRATOR."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.CISO, Role.ADMINISTRATOR)
+    try:
+        return create_investment(db, assessment, user, payload)
+    except InvalidControlCodeError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@router.put("/{assessment_id}/investments/{investment_id}", response_model=SecurityInvestmentOut)
+def update_assessment_investment(
+    assessment_id: uuid.UUID,
+    investment_id: uuid.UUID,
+    payload: SecurityInvestmentUpdateIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-54: updates an existing security investment line item.
+    Restricted to CISO and ADMINISTRATOR."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.CISO, Role.ADMINISTRATOR)
+    try:
+        return update_investment(db, assessment, investment_id, payload)
+    except InvestmentNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except (InvalidControlCodeError, InvalidInvestmentDataError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+
+
+@router.delete("/{assessment_id}/investments/{investment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_assessment_investment(
+    assessment_id: uuid.UUID,
+    investment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-54: deletes a security investment line item.
+    Restricted to CISO and ADMINISTRATOR."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.CISO, Role.ADMINISTRATOR)
+    try:
+        delete_investment(db, assessment, investment_id)
+    except InvestmentNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+

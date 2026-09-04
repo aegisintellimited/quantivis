@@ -1,8 +1,10 @@
+import re
 import uuid
-from datetime import datetime
-from typing import Literal
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Literal, Self
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.models import Role
 
@@ -136,3 +138,158 @@ class ControlResponseIn(BaseModel):
 
 class ControlResponsesIn(BaseModel):
     responses: list[ControlResponseIn]
+
+
+# --- Security Investments (QUAN-54) ---
+
+InvestmentCategory = Literal[
+    "product_licence",
+    "internal_headcount",
+    "mssp",
+    "professional_services",
+    "infrastructure",
+]
+
+CostType = Literal["opex", "capex", "OPEX", "CAPEX"]
+
+
+class SecurityInvestmentCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    category: InvestmentCategory
+    cost_type: CostType
+    amount: Decimal = Field(gt=0, decimal_places=2)
+    currency: str = Field(min_length=3, max_length=3)
+    period_start: date
+    period_end: date | None = None
+    amortisation_years: int | None = Field(default=None, ge=1, le=50)
+    control_code: str | None = None
+    is_reference_cost: bool = False
+    notes: str | None = None
+
+    @field_validator("currency")
+    @classmethod
+    def validate_currency(cls, v: str) -> str:
+        v_clean = v.strip().upper()
+        if not re.match(r"^[A-Z]{3}$", v_clean):
+            raise ValueError("Currency must be a valid 3-letter ISO 4217 code (e.g. 'USD', 'NGN', 'EUR').")
+        return v_clean
+
+    @field_validator("cost_type")
+    @classmethod
+    def normalize_cost_type(cls, v: str) -> str:
+        return v.strip().upper()
+
+    @field_validator("category")
+    @classmethod
+    def normalize_category(cls, v: str) -> str:
+        return v.strip().lower()
+
+    @field_validator("control_code")
+    @classmethod
+    def clean_control_code(cls, v: str | None) -> str | None:
+        if v is not None:
+            v_clean = v.strip()
+            return v_clean if v_clean else None
+        return None
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, v: str) -> str:
+        v_clean = v.strip()
+        if not v_clean:
+            raise ValueError("Investment name cannot be empty.")
+        return v_clean
+
+    @model_validator(mode="after")
+    def validate_cost_type_rules(self) -> Self:
+        cost_type = self.cost_type.upper()
+        if cost_type == "OPEX":
+            if self.period_end is None:
+                raise ValueError("period_end is required for OPEX investments.")
+            if self.period_end <= self.period_start:
+                raise ValueError("period_end must be strictly after period_start for OPEX investments.")
+            if self.amortisation_years is not None:
+                raise ValueError("amortisation_years must be null/omitted for OPEX investments.")
+        elif cost_type == "CAPEX":
+            if self.amortisation_years is None:
+                raise ValueError("amortisation_years is required for CAPEX investments.")
+            if self.period_end is not None and self.period_end < self.period_start:
+                raise ValueError("period_end cannot be before period_start for CAPEX investments.")
+        return self
+
+
+class SecurityInvestmentUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    category: InvestmentCategory | None = None
+    cost_type: CostType | None = None
+    amount: Decimal | None = Field(default=None, gt=0, decimal_places=2)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    period_start: date | None = None
+    period_end: date | None = None
+    amortisation_years: int | None = Field(default=None, ge=1, le=50)
+    control_code: str | None = None
+    is_reference_cost: bool | None = None
+    notes: str | None = None
+
+    @field_validator("currency")
+    @classmethod
+    def validate_currency(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v_clean = v.strip().upper()
+        if not re.match(r"^[A-Z]{3}$", v_clean):
+            raise ValueError("Currency must be a valid 3-letter ISO 4217 code (e.g. 'USD', 'NGN', 'EUR').")
+        return v_clean
+
+    @field_validator("cost_type")
+    @classmethod
+    def normalize_cost_type(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return v.strip().upper()
+
+    @field_validator("category")
+    @classmethod
+    def normalize_category(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return v.strip().lower()
+
+    @field_validator("control_code")
+    @classmethod
+    def clean_control_code(cls, v: str | None) -> str | None:
+        if v is not None:
+            v_clean = v.strip()
+            return v_clean if v_clean else None
+        return None
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v_clean = v.strip()
+        if not v_clean:
+            raise ValueError("Investment name cannot be empty.")
+        return v_clean
+
+
+class SecurityInvestmentOut(BaseModel):
+    id: uuid.UUID
+    assessment_id: uuid.UUID
+    name: str
+    category: str
+    cost_type: str
+    amount: float
+    currency: str
+    period_start: date
+    period_end: date | None
+    amortisation_years: int | None
+    control_code: str | None
+    is_reference_cost: bool
+    notes: str | None
+    created_by: uuid.UUID
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}

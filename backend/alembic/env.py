@@ -9,6 +9,7 @@ from app import models  # noqa: F401  (ensures models are registered on Base.met
 from app import knowledge_models  # noqa: F401
 from app import assessment_models  # noqa: F401
 from app import simulation_models  # noqa: F401
+from app import investment_models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)

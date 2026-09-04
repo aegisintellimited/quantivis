@@ -16,12 +16,14 @@ Decisions locked in (see docs/SCHEMA.md open questions, resolved):
 """
 import uuid
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.investment_models import SecurityInvestment
 
 
 def _uuid() -> uuid.UUID:
@@ -69,6 +71,9 @@ class Assessment(Base):
     )
     control_responses: Mapped[list["AssessmentControlResponse"]] = relationship(
         back_populates="assessment", cascade="all, delete-orphan"
+    )
+    investments: Mapped[list["SecurityInvestment"]] = relationship(
+        "SecurityInvestment", back_populates="assessment", cascade="all, delete-orphan"
     )
 
 
