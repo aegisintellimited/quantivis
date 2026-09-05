@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchProgrammeValue } from "../api/programmeValue";
 import { fetchLatestSimulation } from "../api/simulations";
-import { formatNaira, LossFigure } from "../components/LossFigure";
+import { LossFigure } from "../components/LossFigure";
 import { ProgrammeValueDashboard } from "../components/ProgrammeValueDashboard";
 import { ErrorState, LoadingState } from "../components/QueryState";
 import { ScenarioResultCard } from "../components/ScenarioResultCard";

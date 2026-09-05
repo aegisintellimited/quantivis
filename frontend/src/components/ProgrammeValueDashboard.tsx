@@ -45,7 +45,6 @@ export function ProgrammeValueDashboard({ assessmentId, data }: ProgrammeValueDa
   const {
     reporting_currency,
     has_simulation,
-    has_actual_investments,
     has_matching_actual_investments,
     baseline_exposure,
     residual_exposure,
