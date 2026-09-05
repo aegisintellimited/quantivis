@@ -61,6 +61,18 @@ Before any git push to master:
   beyond styling, say so in your summary rather than implying it was
   verified.
 
+## Hard rule: milestone completion requires remote target-branch verification
+
+Milestone completion requires remote target-branch verification. A commit existing on a remote branch, a PR being mergeable, or a local branch being clean does not constitute a merge. A milestone may only be marked CLOSED after verifying that the intended target branch contains the milestone implementation/commit and the relevant tests pass.
+
+After every milestone merge:
+1. verify the PR is actually merged;
+2. fetch/inspect the remote target branch;
+3. verify milestone commit ancestry or equivalent content presence;
+4. verify migration head where applicable;
+5. run the relevant regression tests;
+6. only then mark the milestone CLOSED.
+
 ## Required: plain-English summary before every push to master
 
 Every time, regardless of size, write a short summary covering:
