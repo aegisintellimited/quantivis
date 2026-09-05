@@ -69,3 +69,13 @@ Record significant engineering decisions in chronological order.
   scoped ID-based teardown (`testTeardownOnlyDb.ts` in Vitest). Complete
   routing of all test runners exclusively to `aeg8_test` is scheduled
   before multi-developer staging deployment.
+- ADR-018 — Programme Value: Executive Financial Value of Cybersecurity (QUAN-55):
+  Establishes a dedicated, read-time analytical domain (`backend/app/programme_value.py`)
+  that dynamically bridges QUAN-53 paired Monte Carlo risk reduction metrics with
+  QUAN-54 organisation-recorded security investments into an executive financial comparison:
+  Baseline EAL - Residual EAL = Estimated Financial Risk Reduction;
+  Estimated Financial Risk Reduction - Annualised Actual Security Investment = Modelled Net Programme Value.
+  Defines strict epistemic boundaries (modelled comparison, not statutory accounting),
+  OPEX run-rate annualisation (365.25-day basis, boundary-exclusive), CAPEX economic lifetime
+  amortisation, reference cost isolation from actual investment denominator, currency scoping
+  (NGN baseline), and presentation of executive narrative and 6-pillar waterfall visualization.

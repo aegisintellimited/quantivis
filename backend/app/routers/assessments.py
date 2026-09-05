@@ -483,6 +483,6 @@ def read_assessment_programme_value_v1(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """QUAN-55 v1 route alias matching ADR-017 specification."""
+    """QUAN-55 v1 route alias matching ADR-018 specification."""
     return read_assessment_programme_value(assessment_id=assessment_id, user=user, db=db)
 

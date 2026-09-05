@@ -451,7 +451,7 @@ def test_programme_value_no_simulation_returns_200(client: TestClient, db: Sessi
 
 def test_programme_value_no_investment_recorded(client: TestClient, db: Session):
     """
-    Section 14 & ADR-017 Case 1:
+    Section 14 & ADR-018 Case 1:
     Simulation exists, but no investment recorded.
     has_actual_investments = False
     has_matching_actual_investments = False
@@ -518,7 +518,7 @@ def test_programme_value_reference_only_investment(client: TestClient, db: Sessi
 
 def test_programme_value_foreign_currency_isolation(client: TestClient, db: Session):
     """
-    Section 16 & ADR-017 Case 2:
+    Section 16 & ADR-018 Case 2:
     Actual investments in USD are not silently converted or added to NGN.
     Reported in non_matching_annualised_actual_spend.
     has_actual_investments = True, has_matching_actual_investments = False.
