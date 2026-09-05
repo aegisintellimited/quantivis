@@ -760,3 +760,92 @@ def test_cascade_delete_with_assessment(client: TestClient, db: Session):
 
     # Investment should be cascaded
     assert db.get(SecurityInvestment, inv_id) is None
+
+
+def test_database_check_constraints_enforced(db: Session):
+    """QUAN-54 / Migration 0011: Verify database-level CHECK constraints directly via SQL."""
+    from sqlalchemy.exc import IntegrityError
+    from datetime import datetime, timezone
+
+    org = Organisation(id=uuid.uuid4(), name="Constraint Test Org")
+    db.add(org)
+    db.flush()
+    user, _ = _make_user_with_role(db, org, Role.CISO)
+    assessment = _make_assessment(db, org, user)
+
+    # 1. Negative or zero amount rejected by DB
+    for bad_amount in [Decimal("0"), Decimal("-100")]:
+        inv_bad_amount = SecurityInvestment(
+            id=uuid.uuid4(),
+            assessment_id=assessment.id,
+            name="Bad Amount",
+            category="product_licence",
+            cost_type="OPEX",
+            amount=bad_amount,
+            currency="USD",
+            period_start=date(2026, 1, 1),
+            period_end=date(2026, 12, 31),
+            created_by=user.id,
+        )
+        db.add(inv_bad_amount)
+        with pytest.raises(IntegrityError) as exc_info:
+            db.flush()
+        assert "ck_security_investments_amount_positive" in str(exc_info.value)
+        db.rollback()
+
+    # 2. Invalid cost_type rejected by DB
+    inv_bad_cost_type = SecurityInvestment(
+        id=uuid.uuid4(),
+        assessment_id=assessment.id,
+        name="Bad Cost Type",
+        category="product_licence",
+        cost_type="SUBSCRIPTION",
+        amount=Decimal("1000.00"),
+        currency="USD",
+        period_start=date(2026, 1, 1),
+        period_end=date(2026, 12, 31),
+        created_by=user.id,
+    )
+    db.add(inv_bad_cost_type)
+    with pytest.raises(IntegrityError) as exc_info:
+        db.flush()
+    assert "ck_security_investments_cost_type_valid" in str(exc_info.value)
+    db.rollback()
+
+    # 3. Invalid category rejected by DB
+    inv_bad_cat = SecurityInvestment(
+        id=uuid.uuid4(),
+        assessment_id=assessment.id,
+        name="Bad Category",
+        category="marketing",
+        cost_type="OPEX",
+        amount=Decimal("1000.00"),
+        currency="USD",
+        period_start=date(2026, 1, 1),
+        period_end=date(2026, 12, 31),
+        created_by=user.id,
+    )
+    db.add(inv_bad_cat)
+    with pytest.raises(IntegrityError) as exc_info:
+        db.flush()
+    assert "ck_security_investments_category_valid" in str(exc_info.value)
+    db.rollback()
+
+    # 4. Invalid currency length rejected by DB
+    inv_bad_curr = SecurityInvestment(
+        id=uuid.uuid4(),
+        assessment_id=assessment.id,
+        name="Bad Currency",
+        category="product_licence",
+        cost_type="OPEX",
+        amount=Decimal("1000.00"),
+        currency="US",
+        period_start=date(2026, 1, 1),
+        period_end=date(2026, 12, 31),
+        created_by=user.id,
+    )
+    db.add(inv_bad_curr)
+    with pytest.raises(IntegrityError) as exc_info:
+        db.flush()
+    assert "ck_security_investments_currency_length" in str(exc_info.value)
+    db.rollback()

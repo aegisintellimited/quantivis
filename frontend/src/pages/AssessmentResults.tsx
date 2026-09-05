@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchLatestSimulation } from "../api/simulations";
@@ -53,10 +53,20 @@ export function AssessmentResultsPage() {
           {/* QUAN-53: Programme Value Overview (Baseline -> Residual -> Reduction) */}
           {data.baseline_eal_mean !== null && data.realised_reduction_eal_mean !== null && (
             <div className="mb-6 rounded-xl border border-white/5 bg-surface-card p-6 shadow-card">
-              <h2 className="text-lg font-semibold text-white">Programme Value Summary</h2>
-              <p className="mt-1 text-xs text-slate-400">
-                Modelled financial risk comparison between baseline reference state and calibrated residual state.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-white">Programme Value Summary</h2>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Modelled financial risk comparison between baseline reference state and calibrated residual state.
+                  </p>
+                </div>
+                <Link
+                  to={`/assessments/${id}/investments`}
+                  className="rounded-md border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-navy-light"
+                >
+                  Security Investments Ledger
+                </Link>
+              </div>
 
               <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
                 {/* 1. Baseline Exposure */}
