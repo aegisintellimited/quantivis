@@ -849,4 +849,3 @@ def test_database_check_constraints_enforced(db: Session):
         db.flush()
     assert "ck_security_investments_currency_length" in str(exc_info.value)
     db.rollback()
-
