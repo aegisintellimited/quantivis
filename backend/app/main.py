@@ -26,6 +26,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(organisations.router)
 app.include_router(assessments.router)
+app.include_router(assessments.router_v1)
 
 
 @app.get("/api/health", tags=["health"])

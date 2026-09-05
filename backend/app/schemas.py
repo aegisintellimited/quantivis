@@ -293,3 +293,52 @@ class SecurityInvestmentOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# --- Programme Value (QUAN-55) ---
+
+class ExposureMetrics(BaseModel):
+    eal_mean: float | None = None
+    eal_median: float | None = None
+    p95: float | None = None
+    p99: float | None = None
+
+
+class RiskReductionMetrics(BaseModel):
+    estimated_financial_risk_reduction: float | None = None
+    estimated_financial_risk_reduction_eal_mean: float | None = None
+    delta_p95: float | None = None
+    delta_p99: float | None = None
+
+
+class InvestmentSummary(BaseModel):
+    annualised_actual_opex: float
+    annualised_actual_capex: float
+    annualised_actual_investment: float
+    actual_investments_count: int
+    reference_investments_count: int
+    annualised_reference_cost_by_currency: dict[str, float] = Field(default_factory=dict)
+    non_matching_annualised_actual_spend: dict[str, float] = Field(default_factory=dict)
+
+
+class ProgrammeValueMetrics(BaseModel):
+    modelled_net_programme_value: float | None = None
+    cost_effectiveness: float | None = None
+    cost_effectiveness_ratio: float | None = None
+    qualifier: str
+
+
+class ProgrammeValueOut(BaseModel):
+    assessment_id: uuid.UUID
+    reporting_currency: str = "NGN"
+    has_simulation: bool
+    has_actual_investments: bool
+    has_matching_actual_investments: bool
+    simulation_run_id: uuid.UUID | None = None
+    simulation_completed_at: datetime | None = None
+    baseline_exposure: ExposureMetrics | None = None
+    residual_exposure: ExposureMetrics | None = None
+    risk_reduction: RiskReductionMetrics | None = None
+    investment_summary: InvestmentSummary
+    programme_value: ProgrammeValueMetrics
+

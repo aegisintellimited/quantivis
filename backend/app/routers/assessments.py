@@ -68,11 +68,13 @@ from app.questionnaire import (
     submit_control_responses,
 )
 from app.review_gate import AssessmentNotReadyForReviewError, submit_review
+from app.programme_value import compute_programme_value
 from app.schemas import (
     AssessmentCreateIn,
     AssessmentOut,
     AssessmentSummaryOut,
     ControlResponsesIn,
+    ProgrammeValueOut,
     ReviewDecisionIn,
     SecurityInvestmentCreateIn,
     SecurityInvestmentOut,
@@ -93,6 +95,7 @@ from app.simulation_reader import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/assessments", tags=["assessments"])
+router_v1 = APIRouter(prefix="/api/v1/assessments", tags=["programme-value"])
 
 
 def _load_assessment_for_user(assessment_id: uuid.UUID, user: User, db: Session) -> Assessment:
@@ -456,4 +459,30 @@ def delete_assessment_investment(
     except InvestmentNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Programme Value (QUAN-55) ---
+
+@router.get("/{assessment_id}/programme-value", response_model=ProgrammeValueOut)
+def read_assessment_programme_value(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-55: dynamic read-time synthesis of authoritative simulation metrics
+    and organisation-recorded security investments into an executive Programme Value comparison.
+    Open to all assessment-authorised roles (RISK_ANALYST, CISO, EXECUTIVE, ADMINISTRATOR)."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR)
+    return compute_programme_value(db, assessment)
+
+
+@router_v1.get("/{assessment_id}/programme-value", response_model=ProgrammeValueOut)
+def read_assessment_programme_value_v1(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-55 v1 route alias matching ADR-018 specification."""
+    return read_assessment_programme_value(assessment_id=assessment_id, user=user, db=db)
 
