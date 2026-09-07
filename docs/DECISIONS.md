@@ -79,3 +79,17 @@ Record significant engineering decisions in chronological order.
   OPEX run-rate annualisation (365.25-day basis, boundary-exclusive), CAPEX economic lifetime
   amortisation, reference cost isolation from actual investment denominator, currency scoping
   (NGN baseline), and presentation of executive narrative and 6-pillar waterfall visualization.
+- ADR-019 — Control Contribution and Relative Contribution (QUAN-56):
+  Establishes a dedicated, read-time analytical domain (`backend/app/control_contribution.py`)
+  that evaluates the relative marginal importance of security controls and control domains
+  within modelled programme risk reduction using Leave-One-Out (LOO) simulation.
+  Defines Raw Marginal Risk Impact ($M_{\text{raw}, i} = \text{EAL}_{-i} - \text{EAL}_{\text{full}}$)
+  as the authoritative simulation delta, Eligible Marginal Contribution ($M_{\text{eligible}, i} = \max(0, M_{\text{raw}, i})$)
+  as the derived non-negative allocation basis, and Relative Contribution Share ($S_i = M_{\text{eligible}, i} / \sum M_{\text{eligible}, j}$)
+  as a relative marginal importance measure. Aggregates primarily at Control Domain level (`Control.category`)
+  with individual control drill-down. Partitions programme $\Delta\text{EAL}$ via the mathematical allocation identity
+  $\Delta\text{EAL} = \sum M_{\text{eligible}, i} + I_{\text{prog}}$, where the Unallocated Programme Interaction Effect
+  ($I_{\text{prog}}$) is strictly defined as an unallocated non-additive residual rather than proven causal synergy.
+  Enforces non-positive $\Delta\text{EAL}$ disabling of attribution, neutral non-positive marginal reporting
+  without unsupported statistical-significance claims, dynamic in-memory LRU caching keyed by `simulation_run_id`,
+  and zero database migrations (Alembic head remains 0011).

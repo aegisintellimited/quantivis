@@ -142,5 +142,6 @@ multi-person coordination.
 - [x] QUAN-50: Scoped row assertions in `backend/tests/test_simulation_engine.py` to prevent global count interference
 - [x] QUAN-51: Dedicated `aeg8_test` database provisioned in Postgres (ADR-017)
 - [x] QUAN-55: Programme Value: executive financial value bridge, dashboard, and narrative view (ADR-018)
+- [x] QUAN-56: Control Contribution: relative share attribution and Leave-One-Out methodology architecture (ADR-019)
 - [x] Security Hardening: `.env` file permissions set to 600, `.gitignore` entries comprehensive, `docker-compose.yml` DB credentials parameterized
 - [x] Git & Docs: `CLAUDE.md` push targets updated to reference `master` branch; archive bundles ignored
