@@ -1,0 +1,187 @@
+{
+  "contract": {
+    "schema_version": "1.0",
+    "knowledge_base_version": "v1.0",
+    "simulation_parameters": {
+      "trials": 10000,
+      "seed": 42,
+      "correlated": true
+    },
+    "tenant_profile": {
+      "organisation_name": "Gateway Bank Plc",
+      "industry": "Banking & Financial Services",
+      "country": "Nigeria",
+      "reporting_currency": "NGN",
+      "business_profile": {
+        "annual_revenue": 180000000000.0,
+        "employees": 3500,
+        "customer_count": 2200000,
+        "avg_revenue_per_day": 492800000.0,
+        "annual_cyber_budget": 1200000000.0,
+        "max_tolerable_outage_hours": 4.0,
+        "critical_applications": "Core Banking System (Finacle), USSD Payment Switch, Mobile Banking App API Gateway, SWIFT Alliance Access",
+        "cloud_providers": "AWS eu-west-1, Microsoft Azure, On-Premises Primary Data Centre (Lagos)",
+        "regulatory_frameworks": "CBN Cybersecurity Framework, NDPR, PCI-DSS v4.0"
+      }
+    },
+    "demo_users": [
+      {
+        "email": "ciso@gatewaybank.demo",
+        "full_name": "Ibrahim Adeleke (CISO)",
+        "role": "ciso",
+        "description": "Primary operational and demo persona with administrative rights"
+      },
+      {
+        "email": "executive@gatewaybank.demo",
+        "full_name": "Ngozi Okonjo (Non-Executive Director / Board Risk Chair)",
+        "role": "executive",
+        "description": "Read-only executive demonstration persona"
+      },
+      {
+        "email": "analyst@gatewaybank.demo",
+        "full_name": "Chioma Nwosu (Senior Risk Analyst)",
+        "role": "risk_analyst",
+        "description": "Operational risk analyst persona"
+      }
+    ],
+    "control_responses": {
+      "mfa": "advanced",
+      "pam": "intermediate",
+      "secure_email_gateway": "advanced",
+      "waf": "basic",
+      "security_awareness_training": "intermediate",
+      "offline_immutable_backups": "basic",
+      "edr": "advanced",
+      "siem": "basic",
+      "mdr": "not_implemented",
+      "incident_response_plan": "intermediate"
+    },
+    "security_investments": [
+      {
+        "name": "EDR/XDR Subscription",
+        "category": "product_licence",
+        "cost_type": "OPEX",
+        "amount": 180000000.0,
+        "currency": "NGN",
+        "period_start": "2026-01-01",
+        "period_end": "2027-01-01",
+        "amortisation_years": null,
+        "control_code": "edr",
+        "is_reference_cost": false,
+        "notes": "Enterprise endpoint detection & response licence subscription"
+      },
+      {
+        "name": "SOC Headcount",
+        "category": "internal_headcount",
+        "cost_type": "OPEX",
+        "amount": 240000000.0,
+        "currency": "NGN",
+        "period_start": "2026-01-01",
+        "period_end": "2027-01-01",
+        "amortisation_years": null,
+        "control_code": "siem",
+        "is_reference_cost": false,
+        "notes": "24/7 Security Operations Centre internal analysts and engineering staff"
+      },
+      {
+        "name": "HSMs & FIDO2 Keys",
+        "category": "infrastructure",
+        "cost_type": "CAPEX",
+        "amount": 300000000.0,
+        "currency": "NGN",
+        "period_start": "2026-01-01",
+        "period_end": null,
+        "amortisation_years": 3,
+        "control_code": "mfa",
+        "is_reference_cost": false,
+        "notes": "Hardware security modules and physical FIDO2 keys for privileged authentication"
+      },
+      {
+        "name": "Cloud Email Security Gateway",
+        "category": "product_licence",
+        "cost_type": "OPEX",
+        "amount": 85000000.0,
+        "currency": "NGN",
+        "period_start": "2026-01-01",
+        "period_end": "2027-01-01",
+        "amortisation_years": null,
+        "control_code": "secure_email_gateway",
+        "is_reference_cost": false,
+        "notes": "Email filtering and anti-phishing protection suite"
+      },
+      {
+        "name": "PAM Enterprise Vault Appliance",
+        "category": "infrastructure",
+        "cost_type": "CAPEX",
+        "amount": 150000000.0,
+        "currency": "NGN",
+        "period_start": "2026-01-01",
+        "period_end": null,
+        "amortisation_years": 3,
+        "control_code": "pam",
+        "is_reference_cost": false,
+        "notes": "Privileged access management appliance infrastructure and vaulting"
+      },
+      {
+        "name": "Annual Red Team & Threat Intelligence Retainer",
+        "category": "professional_services",
+        "cost_type": "OPEX",
+        "amount": 60000000.0,
+        "currency": "NGN",
+        "period_start": "2026-01-01",
+        "period_end": "2027-01-01",
+        "amortisation_years": null,
+        "control_code": null,
+        "is_reference_cost": false,
+        "notes": "Annual adversarial red team testing and commercial threat intelligence feed"
+      },
+      {
+        "name": "Security Awareness Platform",
+        "category": "product_licence",
+        "cost_type": "OPEX",
+        "amount": 35000000.0,
+        "currency": "NGN",
+        "period_start": "2026-01-01",
+        "period_end": "2027-01-01",
+        "amortisation_years": null,
+        "control_code": "security_awareness_training",
+        "is_reference_cost": false,
+        "notes": "Interactive training simulations and staff phishing assessment licence"
+      },
+      {
+        "name": "Benchmark Reference Licence Cost",
+        "category": "product_licence",
+        "cost_type": "OPEX",
+        "amount": 50000000.0,
+        "currency": "NGN",
+        "period_start": "2026-01-01",
+        "period_end": "2027-01-01",
+        "amortisation_years": null,
+        "control_code": null,
+        "is_reference_cost": true,
+        "notes": "Industry reference cost benchmark for licensing; isolated from actual spend"
+      },
+      {
+        "name": "Global Incident Response Retainer",
+        "category": "professional_services",
+        "cost_type": "OPEX",
+        "amount": 50000.0,
+        "currency": "USD",
+        "period_start": "2026-01-01",
+        "period_end": "2027-01-01",
+        "amortisation_years": null,
+        "control_code": null,
+        "is_reference_cost": false,
+        "notes": "Emergency digital forensics retainer in USD; isolated from NGN actual spend"
+      }
+    ],
+    "expected_outputs": {
+      "note": "Slice A defines canonical inputs and execution pipeline. Authoritative golden numerical outputs will be captured and validated in Slice B."
+    }
+  },
+  "provenance": {
+    "generated_at": "2026-09-07T13:25:00Z",
+    "generating_git_commit": "d794517c2f4040e595c8e5b5cde303ec88a8aa6c",
+    "generator_module": "backend.scripts.seed_demo_tenant"
+  }
+}
