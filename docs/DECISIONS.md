@@ -98,3 +98,17 @@ Record significant engineering decisions in chronological order.
   Enforces non-positive $\Delta\text{EAL}$ disabling of attribution, neutral non-positive marginal reporting
   without unsupported statistical-significance claims, dynamic in-memory LRU caching keyed by `simulation_run_id`,
   and zero database migrations (Alembic head remains 0011).
+- ADR-020 — Golden Regression Contract and Numerical Invariants (QUAN-57B):
+  Establishes the permanent, multi-layered Golden Regression Contract anchored by the canonical
+  Gateway Bank Plc Golden Scenario fixture (`backend/tests/fixtures/golden_scenario/golden_scenario_v1.json`)
+  and verified by an automated 5-layer regression suite (`backend/tests/test_golden_scenario_regression.py`).
+  Enforces strict epistemic boundary (production code generates results; Golden fixture judges results;
+  production code NEVER reads expected_outputs). Defines four verification tiers: structural/discrete invariants
+  (exact), authoritative Monte Carlo outputs (rel=1e-5), mathematical/accounting identities (risk reduction,
+  investment scoping, net programme value, cost effectiveness, control allocation identity
+  $\Delta\text{EAL} \equiv \sum M_{\text{eligible}} + I_{\text{prog}}$, share normalisation, and negative marginal
+  preservation), and fixed-path deterministic bit-for-bit reproducibility. Preserves the QUAN-53 CRN boundary
+  (no micro-level stream equivalence across LOO counterfactual branches), strictly isolates automated testing
+  to `aeg8_test` with outer-transaction savepoint rollback, and defines formal change governance for intentional
+  model updates without database schema changes or migrations (Alembic head remains 0011).
+

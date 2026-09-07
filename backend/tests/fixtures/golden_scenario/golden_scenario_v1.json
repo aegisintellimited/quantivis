@@ -176,12 +176,294 @@
       }
     ],
     "expected_outputs": {
-      "note": "Slice A defines canonical inputs and execution pipeline. Authoritative golden numerical outputs will be captured and validated in Slice B."
-    }
+      "simulation": {
+        "trials": 10000,
+        "seed": 42,
+        "correlated": true,
+        "baseline_eal_mean": 135609334969.167,
+        "baseline_eal_median": 114142050209.089,
+        "baseline_p95": 352902389635.391,
+        "baseline_p99": 494263338043.636,
+        "residual_eal_mean": 10433816660.2054,
+        "residual_eal_median": 157292454.804251,
+        "residual_p95": 80824080874.0429,
+        "residual_p99": 140357044987.88,
+        "delta_eal": 125175518308.96161,
+        "delta_p95": 272078308761.34814,
+        "delta_p99": 353906293055.756
+      },
+      "scenario_results": [
+        {
+          "scenario_code": "vendor_data_breach",
+          "baseline_mean": 56687424.3486928,
+          "residual_mean": 22225184.3633229,
+          "residual_median": 0.0,
+          "residual_p95": 185207003.658502,
+          "residual_p99": 380869736.483018,
+          "contribution_pct": 0.21301106859669
+        },
+        {
+          "scenario_code": "core_banking_outage",
+          "baseline_mean": 549326045.68431,
+          "residual_mean": 433473167.702453,
+          "residual_median": 0.0,
+          "residual_p95": 138113358.959626,
+          "residual_p99": 270125847.598267,
+          "contribution_pct": 4.1545024397038
+        },
+        {
+          "scenario_code": "ransomware",
+          "baseline_mean": 462803989.36424,
+          "residual_mean": 0.0,
+          "residual_median": 0.0,
+          "residual_p95": 0.0,
+          "residual_p99": 0.0,
+          "contribution_pct": 0.0
+        },
+        {
+          "scenario_code": "insider_fraud",
+          "baseline_mean": 7186343441.15479,
+          "residual_mean": 2961070481.31614,
+          "residual_median": 0.0,
+          "residual_p95": 24788448042.6502,
+          "residual_p99": 70279138272.084,
+          "contribution_pct": 28.3795525429317
+        },
+        {
+          "scenario_code": "ddos",
+          "baseline_mean": 4399240606.68664,
+          "residual_mean": 4071917858.2569,
+          "residual_median": 0.0,
+          "residual_p95": 358300594.704342,
+          "residual_p99": 113112879850.738,
+          "contribution_pct": 39.0261587956325
+        },
+        {
+          "scenario_code": "third_party_api_compromise",
+          "baseline_mean": 9500620767.29246,
+          "residual_mean": 111414214.604236,
+          "residual_median": 0.0,
+          "residual_p95": 0.0,
+          "residual_p99": 43956241.3179784,
+          "contribution_pct": 1.06781840464162
+        },
+        {
+          "scenario_code": "owasp_vulnerability",
+          "baseline_mean": 4889058159.14049,
+          "residual_mean": 2824805537.08811,
+          "residual_median": 0.0,
+          "residual_p95": 394335738.4212,
+          "residual_p99": 98256504081.1116,
+          "contribution_pct": 27.0735592648655
+        },
+        {
+          "scenario_code": "bec_payment_fraud",
+          "baseline_mean": 108565254535.495,
+          "residual_mean": 8910216.87419093,
+          "residual_median": 0.0,
+          "residual_p95": 0.0,
+          "residual_p99": 0.0,
+          "contribution_pct": 0.0853974836281583
+        }
+      ],
+      "programme_value": {
+        "reporting_currency": "NGN",
+        "has_simulation": true,
+        "has_actual_investments": true,
+        "has_matching_actual_investments": true,
+        "actual_investments_count": 8,
+        "reference_investments_count": 1,
+        "annualised_actual_opex": 600410958.9041096,
+        "annualised_actual_capex": 150000000.0,
+        "annualised_actual_investment": 750410958.9041096,
+        "annualised_reference_cost_by_currency": {
+          "NGN": 50034246.57534247
+        },
+        "non_matching_annualised_actual_spend": {
+          "USD": 50034.24657534246
+        },
+        "modelled_net_programme_value": 124425107350.0575,
+        "cost_effectiveness": 166.8092887286272
+      },
+      "control_contribution": {
+        "attribution_status": "available",
+        "reporting_currency": "NGN",
+        "programme_delta_eal": 125175518308.96161,
+        "sum_raw_marginal_contributions": 13435959276.233341,
+        "sum_eligible_marginal_contributions": 13435959276.233383,
+        "unallocated_programme_interaction_effect": 111739559032.72823,
+        "unallocated_programme_interaction_share": 0.8926630426001482,
+        "domains": [
+          {
+            "name": "Identity & Access",
+            "raw_marginal_contribution": 9543438420.763077,
+            "eligible_marginal_contribution": 9543438420.763077,
+            "relative_contribution_share": 0.7102908117356597,
+            "controls_count": 2
+          },
+          {
+            "name": "Application Security",
+            "raw_marginal_contribution": 1943101800.7801208,
+            "eligible_marginal_contribution": 1943101800.7801208,
+            "relative_contribution_share": 0.14461950656677244,
+            "controls_count": 1
+          },
+          {
+            "name": "Email Security",
+            "raw_marginal_contribution": 1024910316.7423706,
+            "eligible_marginal_contribution": 1024910316.7423706,
+            "relative_contribution_share": 0.07628114194684374,
+            "controls_count": 1
+          },
+          {
+            "name": "Human Layer",
+            "raw_marginal_contribution": 616051921.8977566,
+            "eligible_marginal_contribution": 616051921.8977566,
+            "relative_contribution_share": 0.04585098162566474,
+            "controls_count": 1
+          },
+          {
+            "name": "Detection & Response",
+            "raw_marginal_contribution": 233426779.71356773,
+            "eligible_marginal_contribution": 233426779.71356773,
+            "relative_contribution_share": 0.017373287229775398,
+            "controls_count": 3
+          },
+          {
+            "name": "Governance & Response",
+            "raw_marginal_contribution": 75030036.33649063,
+            "eligible_marginal_contribution": 75030036.33649063,
+            "relative_contribution_share": 0.00558427089528396,
+            "controls_count": 1
+          },
+          {
+            "name": "Data Protection",
+            "raw_marginal_contribution": -4.1961669921875e-05,
+            "eligible_marginal_contribution": 0.0,
+            "relative_contribution_share": 0.0,
+            "controls_count": 1
+          }
+        ],
+        "controls": [
+          {
+            "control_code": "mfa",
+            "control_name": "Multi-Factor Authentication",
+            "category": "Identity & Access",
+            "maturity_level": "advanced",
+            "target_parameter": "vulnerability",
+            "raw_marginal_contribution": 5344245816.200731,
+            "eligible_marginal_contribution": 5344245816.200731,
+            "relative_contribution_share": 0.3977569227717196,
+            "marginal_status": "positive"
+          },
+          {
+            "control_code": "pam",
+            "control_name": "Privileged Access Management",
+            "category": "Identity & Access",
+            "maturity_level": "intermediate",
+            "target_parameter": "vulnerability",
+            "raw_marginal_contribution": 4199192604.5623455,
+            "eligible_marginal_contribution": 4199192604.5623455,
+            "relative_contribution_share": 0.31253388896394013,
+            "marginal_status": "positive"
+          },
+          {
+            "control_code": "waf",
+            "control_name": "Web Application Firewall",
+            "category": "Application Security",
+            "maturity_level": "basic",
+            "target_parameter": "vulnerability",
+            "raw_marginal_contribution": 1943101800.7801208,
+            "eligible_marginal_contribution": 1943101800.7801208,
+            "relative_contribution_share": 0.14461950656677244,
+            "marginal_status": "positive"
+          },
+          {
+            "control_code": "secure_email_gateway",
+            "control_name": "Secure Email Gateway",
+            "category": "Email Security",
+            "maturity_level": "advanced",
+            "target_parameter": "tef",
+            "raw_marginal_contribution": 1024910316.7423706,
+            "eligible_marginal_contribution": 1024910316.7423706,
+            "relative_contribution_share": 0.07628114194684374,
+            "marginal_status": "positive"
+          },
+          {
+            "control_code": "security_awareness_training",
+            "control_name": "Security Awareness Training",
+            "category": "Human Layer",
+            "maturity_level": "intermediate",
+            "target_parameter": "vulnerability",
+            "raw_marginal_contribution": 616051921.8977566,
+            "eligible_marginal_contribution": 616051921.8977566,
+            "relative_contribution_share": 0.04585098162566474,
+            "marginal_status": "positive"
+          },
+          {
+            "control_code": "edr",
+            "control_name": "Endpoint Detection & Response",
+            "category": "Detection & Response",
+            "maturity_level": "advanced",
+            "target_parameter": "primary_loss_ml",
+            "raw_marginal_contribution": 213974548.0708065,
+            "eligible_marginal_contribution": 213974548.0708065,
+            "relative_contribution_share": 0.015925513293963467,
+            "marginal_status": "positive"
+          },
+          {
+            "control_code": "incident_response_plan",
+            "control_name": "Incident Response Plan",
+            "category": "Governance & Response",
+            "maturity_level": "intermediate",
+            "target_parameter": "primary_loss_ml",
+            "raw_marginal_contribution": 75030036.33649063,
+            "eligible_marginal_contribution": 75030036.33649063,
+            "relative_contribution_share": 0.00558427089528396,
+            "marginal_status": "positive"
+          },
+          {
+            "control_code": "siem",
+            "control_name": "SIEM",
+            "category": "Detection & Response",
+            "maturity_level": "basic",
+            "target_parameter": "primary_loss_ml",
+            "raw_marginal_contribution": 19452231.64276123,
+            "eligible_marginal_contribution": 19452231.64276123,
+            "relative_contribution_share": 0.001447773935811931,
+            "marginal_status": "positive"
+          },
+          {
+            "control_code": "offline_immutable_backups",
+            "control_name": "Offline / Immutable Backups",
+            "category": "Data Protection",
+            "maturity_level": "basic",
+            "target_parameter": "primary_loss_ml",
+            "raw_marginal_contribution": -4.1961669921875e-05,
+            "eligible_marginal_contribution": 0.0,
+            "relative_contribution_share": 0.0,
+            "marginal_status": "negative"
+          },
+          {
+            "control_code": "mdr",
+            "control_name": "Managed Detection & Response",
+            "category": "Detection & Response",
+            "maturity_level": "not_implemented",
+            "target_parameter": "primary_loss_ml",
+            "raw_marginal_contribution": 0.0,
+            "eligible_marginal_contribution": 0.0,
+            "relative_contribution_share": 0.0,
+            "marginal_status": "unimplemented"
+          }
+        ]
+      }
+    },
+    "contract_version": "1.0"
   },
   "provenance": {
-    "generated_at": "2026-09-07T13:25:00Z",
-    "generating_git_commit": "d794517c2f4040e595c8e5b5cde303ec88a8aa6c",
-    "generator_module": "backend.scripts.seed_demo_tenant"
+    "generated_at": "2026-09-07T14:45:00Z",
+    "generating_git_commit": "a4ada6c5c2527400a495f308dd7dbe6e8b8131c6",
+    "generator_module": "backend.scripts.seed_demo_tenant",
+    "validation_context": "QUAN-57B Golden Regression Contract"
   }
 }

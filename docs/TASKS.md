@@ -143,5 +143,8 @@ multi-person coordination.
 - [x] QUAN-51: Dedicated `aeg8_test` database provisioned in Postgres (ADR-017)
 - [x] QUAN-55: Programme Value: executive financial value bridge, dashboard, and narrative view (ADR-018)
 - [x] QUAN-56: Control Contribution: relative share attribution and Leave-One-Out methodology architecture (ADR-019)
+- [x] QUAN-57A: Golden Scenario canonical definition, Gateway Bank Plc demo tenant, deterministic seed/bootstrap, and safety guards (QUAN-60)
+- [x] QUAN-57B: Golden Regression Contract, authoritative expected outputs, mathematical invariants, and reproducibility suite (ADR-020)
 - [x] Security Hardening: `.env` file permissions set to 600, `.gitignore` entries comprehensive, `docker-compose.yml` DB credentials parameterized
 - [x] Git & Docs: `CLAUDE.md` push targets updated to reference `master` branch; archive bundles ignored
+
