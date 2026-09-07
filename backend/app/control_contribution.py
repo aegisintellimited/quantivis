@@ -413,6 +413,31 @@ def compute_control_contribution(
     residual_eal = float(sim_run.eal_mean)
     delta_eal = float(baseline_eal - residual_eal)
 
+    # 5. Partition Active vs Unimplemented Controls
+    active_controls = [
+        c for c in all_controls
+        if control_maturity.get(c.code, ("not_implemented", ""))[0] != "not_implemented"
+    ]
+
+    # Case A: Zero Active Controls
+    if len(active_controls) == 0:
+        items = _build_unallocated_control_items(all_controls, control_maturity, target_param_by_control)
+        return AssessmentControlContributionOut(
+            assessment_id=assessment.id,
+            has_simulation=True,
+            simulation_run_id=sim_run.id,
+            reporting_currency=reporting_currency,
+            attribution_status="no_active_controls",
+            attribution_reason="No active controls implemented in assessment.",
+            programme_delta_eal=delta_eal,
+            sum_eligible_marginal_contributions=0.0,
+            sum_raw_marginal_contributions=0.0,
+            unallocated_programme_interaction_effect=None,
+            unallocated_programme_interaction_share=None,
+            domains=[],
+            controls=items,
+        )
+
     # Case G: Zero Programme Risk Reduction
     if delta_eal == 0.0:
         items = _build_unallocated_control_items(all_controls, control_maturity, target_param_by_control)
@@ -447,32 +472,6 @@ def compute_control_contribution(
             programme_delta_eal=delta_eal,
             sum_eligible_marginal_contributions=None,
             sum_raw_marginal_contributions=None,
-            unallocated_programme_interaction_effect=None,
-            unallocated_programme_interaction_share=None,
-            domains=domains,
-            controls=items,
-        )
-
-    # 5. Partition Active vs Unimplemented Controls
-    active_controls = [
-        c for c in all_controls
-        if control_maturity.get(c.code, ("not_implemented", ""))[0] != "not_implemented"
-    ]
-
-    # Case A: Zero Active Controls
-    if len(active_controls) == 0:
-        items = _build_unallocated_control_items(all_controls, control_maturity, target_param_by_control)
-        domains = aggregate_domains(items, sum_eligible=0.0, is_attribution_available=False)
-        return AssessmentControlContributionOut(
-            assessment_id=assessment.id,
-            has_simulation=True,
-            simulation_run_id=sim_run.id,
-            reporting_currency=reporting_currency,
-            attribution_status="no_active_controls",
-            attribution_reason="No active controls implemented in assessment.",
-            programme_delta_eal=delta_eal,
-            sum_eligible_marginal_contributions=0.0,
-            sum_raw_marginal_contributions=0.0,
             unallocated_programme_interaction_effect=None,
             unallocated_programme_interaction_share=None,
             domains=domains,

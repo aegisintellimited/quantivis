@@ -68,8 +68,10 @@ from app.questionnaire import (
     submit_control_responses,
 )
 from app.review_gate import AssessmentNotReadyForReviewError, submit_review
+from app.control_contribution import compute_control_contribution
 from app.programme_value import compute_programme_value
 from app.schemas import (
+    AssessmentControlContributionOut,
     AssessmentCreateIn,
     AssessmentOut,
     AssessmentSummaryOut,
@@ -485,4 +487,28 @@ def read_assessment_programme_value_v1(
 ):
     """QUAN-55 v1 route alias matching ADR-018 specification."""
     return read_assessment_programme_value(assessment_id=assessment_id, user=user, db=db)
+
+
+@router.get("/{assessment_id}/control-contribution", response_model=AssessmentControlContributionOut)
+def read_assessment_control_contribution(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-56: dynamic read-time synthesis of Leave-One-Out (LOO) marginal control attribution
+    and relative contribution shares against the authoritative simulation run (ADR-019).
+    Open to all assessment-authorised roles (RISK_ANALYST, CISO, EXECUTIVE, ADMINISTRATOR)."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR)
+    return compute_control_contribution(db, assessment)
+
+
+@router_v1.get("/{assessment_id}/control-contribution", response_model=AssessmentControlContributionOut)
+def read_assessment_control_contribution_v1(
+    assessment_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-56 v1 route alias matching ADR-019 specification."""
+    return read_assessment_control_contribution(assessment_id=assessment_id, user=user, db=db)
 
