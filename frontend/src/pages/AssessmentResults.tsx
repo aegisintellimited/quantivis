@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchProgrammeValue } from "../api/programmeValue";
 import { fetchLatestSimulation } from "../api/simulations";
+import { ControlContributionPanel } from "../components/ControlContributionPanel";
 import { LossFigure } from "../components/LossFigure";
 import { ProgrammeValueDashboard } from "../components/ProgrammeValueDashboard";
 import { ErrorState, LoadingState } from "../components/QueryState";
@@ -23,6 +24,7 @@ import { SimulationTriggerPanel } from "../components/SimulationTriggerPanel";
  */
 export function AssessmentResultsPage() {
   const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
 
   const simulationQuery = useQuery({
     queryKey: ["latestSimulation", id],
@@ -67,6 +69,9 @@ export function AssessmentResultsPage() {
             <ProgrammeValueDashboard assessmentId={id as string} data={programmeValueQuery.data} />
           )}
 
+          {/* QUAN-56: Executive Control Contribution & Relative Attribution */}
+          <ControlContributionPanel assessmentId={id as string} />
+
           <div className="rounded-xl border border-white/5 bg-surface-card p-6 shadow-card">
             <h2 className="text-lg font-semibold text-white">Simulation results</h2>
             <p className="mt-1 text-xs text-slate-400">Showing the most recent simulation run for this assessment.</p>
@@ -92,6 +97,7 @@ export function AssessmentResultsPage() {
         onSimulated={() => {
           simulationQuery.refetch();
           programmeValueQuery.refetch();
+          queryClient.invalidateQueries({ queryKey: ["controlContribution", id] });
         }}
       />
     </div>

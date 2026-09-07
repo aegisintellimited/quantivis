@@ -288,4 +288,24 @@ describe("QUAN-44: simulation results page (real HTTP, no mocking)", () => {
     expect(screen.queryByText(/avoided loss/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/actual savings/i)).not.toBeInTheDocument();
   });
+
+  it("QUAN-56: renders ControlContributionPanel in AssessmentResultsPage without disrupting results", async () => {
+    const user = await seedRegisteredUser("results-quan56");
+    trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+    const assessmentId = await seedSimulatedAssessment(user);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    localStorage.setItem("aeg8_token", user.token);
+    renderPage(assessmentId);
+
+    await waitFor(() => {
+      expect(screen.getByText("Programme Value Summary")).toBeInTheDocument();
+    });
+
+    // QUAN-56: Control Contribution is rendered directly in executive narrative sequence
+    await waitFor(() => {
+      expect(screen.getByText("Control Contribution Analysis")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/No active controls are available for contribution analysis/i)).toBeInTheDocument();
+  });
 });
