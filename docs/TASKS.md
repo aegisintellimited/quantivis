@@ -138,7 +138,7 @@ multi-person coordination.
 - [x] QUAN-44: Simulation results frontend
 - [x] QUAN-45: Organisation member invite/accept flow (token hash, cross-org memberships)
 - [x] QUAN-48: Calibrate trigger & full lifecycle reachability (Dashboard -> Create -> Answer -> Calibrate -> Approve -> Simulate)
-- [x] QUAN-49: Multi-organisation frontend role scoping documented (ADR-016); backend per-org authorization verified
+- [x] QUAN-49: Multi-organisation frontend role scoping documented; backend per-org authorization verified
 - [x] QUAN-50: Scoped row assertions in `backend/tests/test_simulation_engine.py` to prevent global count interference
 - [x] QUAN-51: Dedicated `aeg8_test` database provisioned in Postgres (ADR-017)
 - [x] QUAN-55: Programme Value: executive financial value bridge, dashboard, and narrative view (ADR-018)

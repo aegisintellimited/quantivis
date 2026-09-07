@@ -53,7 +53,12 @@ Record significant engineering decisions in chronological order.
   FAIR values are stored; the fraction is computed transiently and
   must never be presented as a probability for TEF or Loss Magnitude,
   only for Vulnerability.
-- ADR-016 — Multi-organisation frontend role resolution (QUAN-49):
+- ADR-016 — Global FX assumptions on KnowledgeBaseVersion (QUAN-15):
+  Global FX market assumptions (fx_min, fx_ml, fx_max, base_fx) live on
+  KnowledgeBaseVersion, not on RiskModel or Assessment. Sourced from the
+  reference workbook's "FX Assumptions" sheet as Reference Model v1 starting
+  assumptions (migration 0006); read once per run by the simulation adapter.
+- Multi-organisation frontend role resolution (QUAN-49):
   Frontend trigger panels (`SimulationTriggerPanel`, `CalibrateTriggerPanel`)
   derive displayed role from the user's primary membership
   (`currentUser.memberships[0]`). This is recognized as an accepted UI
