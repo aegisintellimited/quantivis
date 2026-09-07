@@ -342,3 +342,41 @@ class ProgrammeValueOut(BaseModel):
     investment_summary: InvestmentSummary
     programme_value: ProgrammeValueMetrics
 
+
+# --- Control Contribution (QUAN-56 / ADR-019) ---
+
+class ControlContributionDomainOut(BaseModel):
+    name: str
+    raw_marginal_contribution: float | None = None
+    eligible_marginal_contribution: float | None = None
+    relative_contribution_share: float | None = None
+    controls_count: int
+
+
+class ControlContributionItemOut(BaseModel):
+    control_code: str
+    control_name: str
+    category: str
+    maturity_level: str
+    target_parameter: str
+    raw_marginal_contribution: float | None = None
+    eligible_marginal_contribution: float | None = None
+    relative_contribution_share: float | None = None
+    marginal_status: Literal["positive", "zero", "negative", "unimplemented"]
+
+
+class AssessmentControlContributionOut(BaseModel):
+    assessment_id: uuid.UUID
+    has_simulation: bool
+    simulation_run_id: uuid.UUID | None = None
+    reporting_currency: str = "NGN"
+    attribution_status: str
+    attribution_reason: str | None = None
+    programme_delta_eal: float | None = None
+    sum_eligible_marginal_contributions: float | None = None
+    sum_raw_marginal_contributions: float | None = None
+    unallocated_programme_interaction_effect: float | None = None
+    unallocated_programme_interaction_share: float | None = None
+    domains: list[ControlContributionDomainOut] = Field(default_factory=list)
+    controls: list[ControlContributionItemOut] = Field(default_factory=list)
+
