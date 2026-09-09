@@ -402,3 +402,52 @@ from app.prospective_cost import (  # noqa: E402
     ProspectiveEvaluationMode,
 )
 
+
+# --- Prospective Risk Orchestration Core (QUAN-62) ---
+
+class ProposedControlMaturity(BaseModel):
+    """One proposed control maturity modification."""
+    control_code: str = Field(..., description="Stable control code from pinned KB (e.g. 'mfa')")
+    proposed_maturity_level: str = Field(..., description="Target maturity: not_implemented, basic, intermediate, advanced")
+
+
+class ProspectiveRiskRequest(BaseModel):
+    """Input payload for prospective risk evaluation."""
+    proposed_controls: list[ProposedControlMaturity] = Field(default_factory=list)
+    reporting_currency: str = Field(default="NGN")
+
+
+class ProspectiveDistributionMetrics(BaseModel):
+    """Distributional risk metrics for a simulation state."""
+    eal_mean: float
+    eal_median: float
+    p95: float
+    p99: float
+
+
+class ProspectiveScenarioDelta(BaseModel):
+    """Per-scenario comparison between current residual and prospective state."""
+    scenario_code: str
+    scenario_name: str
+    current_mean: float
+    prospective_mean: float
+    delta_mean: float
+
+
+class ProspectiveRiskEvaluationResult(BaseModel):
+    """Authoritative result of prospective risk analysis."""
+    assessment_id: uuid.UUID
+    knowledge_base_version_id: uuid.UUID
+    reporting_currency: str
+    trials: int
+    seed: int
+    correlated: bool
+    is_cached: bool
+    current_residual: ProspectiveDistributionMetrics
+    prospective_future: ProspectiveDistributionMetrics
+    delta_eal: float
+    delta_p95: float
+    delta_p99: float
+    scenarios: list[ProspectiveScenarioDelta]
+    proposed_controls_evaluated: list[ProposedControlMaturity]
+
