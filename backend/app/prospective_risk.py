@@ -17,6 +17,7 @@ Architectural Guarantees:
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import logging
 import uuid
 from typing import Any
@@ -104,7 +105,7 @@ class DuplicateControlProposalError(ProspectiveRiskError):
 
 # --- In-Memory LRU Cache ---
 
-_PROSPECTIVE_CACHE: dict[tuple, ProspectiveRiskEvaluationResult] = {}
+_PROSPECTIVE_CACHE: OrderedDict[tuple, ProspectiveRiskEvaluationResult] = OrderedDict()
 
 
 def clear_prospective_cache() -> None:
@@ -265,13 +266,44 @@ def run_prospective_simulation(
     )
 
 
+# --- Application / Service Boundary Helper (QUAN-62 Reconciliation) ---
+
+def resolve_and_authorize_assessment(
+    db: Session,
+    assessment: Assessment | uuid.UUID,
+    organisation_id: uuid.UUID | None = None,
+) -> Assessment:
+    """
+    Application/service boundary: resolves an Assessment from UUID and enforces tenant isolation.
+    Follows the approved pipeline:
+        authenticate -> authorize -> resolve tenant -> load authorised Assessment.
+    Precedes invocation of the pure prospective-risk domain calculation.
+    """
+    if isinstance(assessment, uuid.UUID):
+        assessment_obj = db.get(Assessment, assessment)
+        if assessment_obj is None:
+            raise AssessmentNotFoundError(f"Assessment {assessment} not found.")
+    elif isinstance(assessment, Assessment):
+        assessment_obj = assessment
+    else:
+        raise TypeError(
+            f"Expected Assessment instance or UUID, got {type(assessment).__name__}."
+        )
+
+    if organisation_id is not None and assessment_obj.organisation_id != organisation_id:
+        raise TenantAccessDeniedError(
+            f"Assessment {assessment_obj.id} does not belong to organisation {organisation_id}."
+        )
+
+    return assessment_obj
+
+
 # --- Service Orchestration (Slice 62.3) ---
 
 def evaluate_prospective_risk(
     db: Session,
-    assessment: Assessment | uuid.UUID,
+    assessment: Assessment,
     proposal: list[ProposedControlMaturity] | list[dict] | None = None,
-    organisation_id: uuid.UUID | None = None,
     reporting_currency: str = REPORTING_CURRENCY_DEFAULT,
     trials: int = DEFAULT_TRIALS,
     seed: int = DEFAULT_SEED,
@@ -286,19 +318,17 @@ def evaluate_prospective_risk(
     distribution and deltas against the approved residual baseline.
 
     Strictly transient: zero writes or mutations to the database.
+    Domain calculation: receives an already-authorized Assessment; RBAC and tenant authorization
+    are strictly handled at the application boundary (resolve_and_authorize_assessment).
     """
-    # 1. Resolve Assessment & Enforce Tenant Isolation
-    if isinstance(assessment, uuid.UUID):
-        assessment_obj = db.get(Assessment, assessment)
-        if assessment_obj is None:
-            raise AssessmentNotFoundError(f"Assessment {assessment} not found.")
-    else:
-        assessment_obj = assessment
-
-    if organisation_id is not None and assessment_obj.organisation_id != organisation_id:
-        raise TenantAccessDeniedError(
-            f"Assessment {assessment_obj.id} does not belong to organisation {organisation_id}."
+    # 1. Require already-authorized Assessment instance
+    if not isinstance(assessment, Assessment):
+        raise TypeError(
+            f"evaluate_prospective_risk requires an authorized Assessment instance, "
+            f"got {type(assessment).__name__}. Use resolve_and_authorize_assessment() "
+            f"at the application boundary."
         )
+    assessment_obj = assessment
 
     # 2. Enforce Review Gate Approval
     if assessment_obj.status in ("draft", "calibrated"):
@@ -374,6 +404,7 @@ def evaluate_prospective_risk(
         latest_sim_run_id,
     )
     if cache_key in _PROSPECTIVE_CACHE:
+        _PROSPECTIVE_CACHE.move_to_end(cache_key)
         return _PROSPECTIVE_CACHE[cache_key].model_copy(update={"is_cached": True})
 
     # 8. Load Preserved Simulation Inputs (Cascades, Correlation Matrix, and Scenarios)
@@ -521,8 +552,11 @@ def evaluate_prospective_risk(
         proposed_controls_evaluated=proposal_items,
     )
 
-    if len(_PROSPECTIVE_CACHE) >= _CACHE_MAX_SIZE:
-        _PROSPECTIVE_CACHE.pop(next(iter(_PROSPECTIVE_CACHE)))
+    if cache_key in _PROSPECTIVE_CACHE:
+        _PROSPECTIVE_CACHE.move_to_end(cache_key)
+    else:
+        while len(_PROSPECTIVE_CACHE) >= _CACHE_MAX_SIZE:
+            _PROSPECTIVE_CACHE.popitem(last=False)
     _PROSPECTIVE_CACHE[cache_key] = result
 
     return result
