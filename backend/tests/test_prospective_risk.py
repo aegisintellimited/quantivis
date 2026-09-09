@@ -55,6 +55,7 @@ from app.prospective_risk import (
     evaluate_prospective_risk,
     extract_distribution_metrics,
     get_prospective_cache_size,
+    resolve_and_authorize_assessment,
     run_prospective_simulation,
     validate_proposed_controls,
 )
@@ -385,25 +386,40 @@ def test_review_gate_calibrated_assessment_rejected(db: Session):
 
 
 def test_tenant_isolation_boundary(db: Session):
+    """Application boundary enforces tenant isolation before invoking domain calculation."""
     org_a, user_a = _make_test_org_and_user(db)
     org_b, _ = _make_test_org_and_user(db)
     assessment, _ = _setup_pipeline_assessment(db, org_a, user_a)
 
     with pytest.raises(TenantAccessDeniedError, match="does not belong to organisation"):
-        evaluate_prospective_risk(
+        resolve_and_authorize_assessment(
             db=db,
             assessment=assessment,
             organisation_id=org_b.id,
-            proposal=[ProposedControlMaturity(control_code="pam", proposed_maturity_level="advanced")],
         )
 
 
 def test_assessment_not_found(db: Session):
+    """Application boundary verifies existence of assessment from UUID."""
     random_id = uuid.uuid4()
     with pytest.raises(AssessmentNotFoundError, match="not found"):
-        evaluate_prospective_risk(
+        resolve_and_authorize_assessment(
             db=db,
             assessment=random_id,
+        )
+
+
+def test_domain_boundary_enforces_authorized_assessment(db: Session):
+    """
+    Pure prospective risk domain calculation requires an already-authorized Assessment instance.
+    Passing unverified UUIDs or non-Assessment objects raises TypeError.
+    Tenant authorization cannot be delegated to or bypassed within the domain layer.
+    """
+    random_id = uuid.uuid4()
+    with pytest.raises(TypeError, match="evaluate_prospective_risk requires an authorized Assessment instance"):
+        evaluate_prospective_risk(
+            db=db,
+            assessment=random_id,  # type: ignore[arg-type]
             proposal=[],
         )
 
@@ -765,6 +781,61 @@ def test_lru_cache_hit(db: Session):
     res_2 = evaluate_prospective_risk(db=db, assessment=assessment, proposal=proposal, trials=500)
     assert res_2.is_cached is True
     assert res_2.prospective_future.eal_mean == res_1.prospective_future.eal_mean
+
+
+def test_lru_cache_true_recency_and_eviction_semantics(db: Session, monkeypatch):
+    """
+    Proves genuine Least-Recently-Used (LRU) semantics:
+    1. Maximum size bound is strictly enforced.
+    2. Cache hits update entry recency (moving accessed items to the most recent position).
+    3. Eviction strictly discards the least-recently-used entry, NOT the oldest-inserted entry if refreshed.
+    """
+    import app.prospective_risk as pr
+
+    org, user = _make_test_org_and_user(db)
+    assessment, _ = _setup_pipeline_assessment(db, org, user, simulate=True)
+
+    # Set capacity to 3 to verify bounded eviction and recency deterministically
+    monkeypatch.setattr(pr, "_CACHE_MAX_SIZE", 3)
+    clear_prospective_cache()
+    assert get_prospective_cache_size() == 0
+
+    prop_a = [ProposedControlMaturity(control_code="pam", proposed_maturity_level="advanced")]
+    prop_b = [ProposedControlMaturity(control_code="edr", proposed_maturity_level="advanced")]
+    prop_c = [ProposedControlMaturity(control_code="waf", proposed_maturity_level="advanced")]
+    prop_d = [ProposedControlMaturity(control_code="mfa", proposed_maturity_level="basic")]
+
+    # 1. Evaluate A, B, C -> Cache has [A, B, C]
+    res_a1 = evaluate_prospective_risk(db=db, assessment=assessment, proposal=prop_a, trials=500)
+    assert res_a1.is_cached is False
+    res_b1 = evaluate_prospective_risk(db=db, assessment=assessment, proposal=prop_b, trials=500)
+    assert res_b1.is_cached is False
+    res_c1 = evaluate_prospective_risk(db=db, assessment=assessment, proposal=prop_c, trials=500)
+    assert res_c1.is_cached is False
+    assert get_prospective_cache_size() == 3
+
+    # 2. Access A again -> Cache hit on A; recency is updated to most-recent ([B, C, A])
+    res_a2 = evaluate_prospective_risk(db=db, assessment=assessment, proposal=prop_a, trials=500)
+    assert res_a2.is_cached is True
+
+    # 3. Evaluate D -> Exceeds capacity 3.
+    # In FIFO: A would be evicted because A was inserted first.
+    # In genuine LRU: B is evicted because A was accessed recently, making B the least-recently used.
+    res_d1 = evaluate_prospective_risk(db=db, assessment=assessment, proposal=prop_d, trials=500)
+    assert res_d1.is_cached is False
+    assert get_prospective_cache_size() == 3
+
+    # 4. Verify A is STILL in cache (HIT)
+    res_a3 = evaluate_prospective_risk(db=db, assessment=assessment, proposal=prop_a, trials=500)
+    assert res_a3.is_cached is True, "Item A should still be cached because its recency was updated"
+
+    # 5. Verify B was evicted (MISS, recomputes with is_cached=False)
+    res_b2 = evaluate_prospective_risk(db=db, assessment=assessment, proposal=prop_b, trials=500)
+    assert res_b2.is_cached is False, "Item B should have been evicted as the least-recently-used entry"
+
+    # 6. Verify clear helper works
+    clear_prospective_cache()
+    assert get_prospective_cache_size() == 0
 
 
 def test_transient_zero_database_persistence(db: Session):
