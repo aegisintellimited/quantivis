@@ -380,3 +380,25 @@ class AssessmentControlContributionOut(BaseModel):
     domains: list[ControlContributionDomainOut] = Field(default_factory=list)
     controls: list[ControlContributionItemOut] = Field(default_factory=list)
 
+
+# --- Prospective Cost Engine (QUAN-63) ---
+from app.prospective_cost import (  # noqa: E402
+    BenchmarkThreePoint,
+    ConflictingSourceClaimError,
+    ControlCostBenchmark,
+    CostProvenance,
+    IncompleteCostDenominatorError,
+    InvalidAmortisationError,
+    InvalidOperatingPeriodError,
+    MissingCostDiagnostic,
+    ProposedControlCostInput,
+    ProposedCostItemInput,
+    ProspectiveControlCostSummary,
+    ProspectiveCostError,
+    ProspectiveCostEvaluationResult,
+    ProspectiveCostItem,
+    ProspectiveCostSource,
+    ProspectiveCostType,
+    ProspectiveEvaluationMode,
+)
+
