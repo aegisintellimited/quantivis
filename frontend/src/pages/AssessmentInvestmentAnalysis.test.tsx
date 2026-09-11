@@ -176,6 +176,10 @@ describe("QUAN-65: Gateway Bank End-to-End Investment Analysis (Real HTTP, No Mo
     const capexInput = screen.getByTestId("input-capex-pam");
     await rtlUser.type(capexInput, "5000000");
 
+    // Explicitly configure candidate CAPEX amortisation: 1 year (frontend does not invent default)
+    const amortInput = screen.getByTestId("input-amortisation-pam");
+    await rtlUser.type(amortInput, "1");
+
     // Evaluate proposal
     const evalBtn = screen.getByTestId("btn-evaluate-proposal");
     await rtlUser.click(evalBtn);
@@ -214,6 +218,46 @@ describe("QUAN-65: Gateway Bank End-to-End Investment Analysis (Real HTTP, No Mo
     expect(screen.getByTestId("budget-headroom-bar")).toBeInTheDocument();
   }, 45000);
 
+  it("enforces explicit amortisation when candidate CAPEX is specified without inventing default 1", async () => {
+    const user = await seedRegisteredUser("amort-validation");
+    trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
+    const assessmentId = await seedApprovedAssessment(user);
+    trackForCleanup(() => teardownOnlyDeleteAssessment(assessmentId));
+
+    localStorage.setItem("aeg8_token", user.token);
+    const rtlUser = userEvent.setup();
+    renderPage(assessmentId);
+
+    // Wait for controls dropdown
+    await waitFor(() => {
+      expect(screen.getByTestId("select-add-control")).toBeInTheDocument();
+    });
+
+    // Add candidate control 'pam'
+    await rtlUser.selectOptions(screen.getByTestId("select-add-control"), "pam");
+    await rtlUser.click(screen.getByTestId("btn-add-control"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("proposed-control-pam")).toBeInTheDocument();
+    });
+
+    // Enter CAPEX amount but leave amortisation empty
+    await rtlUser.type(screen.getByTestId("input-capex-pam"), "5000000");
+    expect(screen.getByTestId("input-amortisation-pam")).toHaveValue(null);
+
+    // Attempt evaluation without providing amortisation
+    await rtlUser.click(screen.getByTestId("btn-evaluate-proposal"));
+
+    // Verify clear validation error is rendered and evaluation is prevented
+    await waitFor(() => {
+      expect(screen.getByTestId("evaluation-error-banner")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("evaluation-error-banner")).toHaveTextContent(
+      "Explicit amortisation period (years >= 1) is strictly required when candidate CAPEX is specified"
+    );
+    expect(screen.queryByTestId("evaluation-results-section")).not.toBeInTheDocument();
+  }, 30000);
+
   it("PORTFOLIO: evaluates multi-control package with portfolio non-additivity callout", async () => {
     const user = await seedRegisteredUser("portfolio-eval");
     trackForCleanup(() => teardownOnlyDeleteUser(user.userId, user.organisationId));
@@ -248,9 +292,11 @@ describe("QUAN-65: Gateway Bank End-to-End Investment Analysis (Real HTTP, No Mo
     // Verify portfolio mode badge
     expect(screen.getByTestId("proposal-mode-badge")).toHaveTextContent("Portfolio Analysis (2 Controls)");
 
-    // Enter costs for both controls
+    // Enter costs and explicit amortisation for both controls
     await rtlUser.type(screen.getByTestId("input-capex-pam"), "5000000");
+    await rtlUser.type(screen.getByTestId("input-amortisation-pam"), "1");
     await rtlUser.type(screen.getByTestId("input-capex-mfa"), "3000000");
+    await rtlUser.type(screen.getByTestId("input-amortisation-mfa"), "1");
 
     // Evaluate
     await rtlUser.click(screen.getByTestId("btn-evaluate-proposal"));

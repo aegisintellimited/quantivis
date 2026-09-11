@@ -94,7 +94,7 @@ export function ProposalBuilder({
       proposed_maturity_level: defaultTarget,
       include_capex: true,
       capex_amount: "",
-      amortisation_years: 1,
+      amortisation_years: "",
       capex_source_type: "CUSTOMER_OVERRIDE",
       capex_source_reference: "",
       capex_override_reason: "",
@@ -309,6 +309,7 @@ export function ProposalBuilder({
                         min="1"
                         step="1"
                         disabled={!item.include_capex}
+                        placeholder="e.g. 3"
                         value={item.amortisation_years}
                         onChange={(e) =>
                           handleUpdateItem(item.control_code, {
