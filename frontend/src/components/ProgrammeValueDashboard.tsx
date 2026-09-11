@@ -111,12 +111,20 @@ export function ProgrammeValueDashboard({ assessmentId, data }: ProgrammeValueDa
             Authoritative executive synthesis connecting paired Monte Carlo risk reduction with organisation-recorded security investments.
           </p>
         </div>
-        <Link
-          to={`/assessments/${assessmentId}/investments`}
-          className="rounded-md border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-navy-light"
-        >
-          Security Investments Ledger ({investment_summary.actual_investments_count} actual / {investment_summary.reference_investments_count} reference)
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={`/assessments/${assessmentId}/investment-analysis`}
+            className="rounded-md border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20"
+          >
+            What-If Investment Analysis
+          </Link>
+          <Link
+            to={`/assessments/${assessmentId}/investments`}
+            className="rounded-md border border-white/10 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-navy-light"
+          >
+            Security Investments Ledger ({investment_summary.actual_investments_count} actual / {investment_summary.reference_investments_count} reference)
+          </Link>
+        </div>
       </div>
 
       {/* Executive Narrative Card (CEO / Board View) */}

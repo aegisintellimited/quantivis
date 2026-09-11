@@ -33,6 +33,12 @@ export function AssessmentInvestmentsPage() {
             Assessment Review
           </Link>
           <Link
+            to={`/assessments/${id}/investment-analysis`}
+            className="rounded-md border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20"
+          >
+            What-If Analysis
+          </Link>
+          <Link
             to={`/assessments/${id}/results`}
             className="rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent/90"
           >
