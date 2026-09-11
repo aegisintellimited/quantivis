@@ -1,0 +1,301 @@
+{
+  "contract": {
+    "schema_version": "1.0",
+    "contract_version": "1.0",
+    "knowledge_base_version": "v1.0",
+    "simulation_parameters": {
+      "trials": 10000,
+      "seed": 42,
+      "correlated": true
+    },
+    "tenant_profile": {
+      "organisation_name": "Gateway Bank Plc",
+      "reporting_currency": "NGN"
+    },
+    "canonical_cases": {
+      "case_a_single_control": {
+        "description": "Single-control screening: pam intermediate -> advanced with complete candidate costs (CAPEX 5M amortised 1y, OPEX 2M)",
+        "input": {
+          "proposed_controls": [
+            {
+              "control_code": "pam",
+              "proposed_maturity_level": "advanced",
+              "include_capex": true,
+              "capex_amount": 5000000.0,
+              "amortisation_years": 1,
+              "capex_source_type": "CUSTOMER_OVERRIDE",
+              "include_opex": true,
+              "opex_amount": 2000000.0,
+              "opex_source_type": "CUSTOMER_OVERRIDE",
+              "currency": "NGN"
+            }
+          ],
+          "mode": "DECISION_STRICT",
+          "trials": 10000,
+          "seed": 42,
+          "correlated": true,
+          "reporting_currency": "NGN"
+        },
+        "expected_outputs": {
+          "current_residual": {
+            "eal_mean": 10433816660.2054,
+            "eal_median": 157292454.804251,
+            "p95": 80824080874.0429,
+            "p99": 140357044987.88
+          },
+          "prospective_future": {
+            "eal_mean": 8575247501.510569,
+            "eal_median": 116611038.17371309,
+            "p95": 76764058950.72768,
+            "p99": 134515989981.1854
+          },
+          "delta_eal": 1858569158.6948318,
+          "delta_p95": 4060021923.315216,
+          "delta_p99": 5841055006.694611,
+          "prospective_annualised_capex": 5000000.0,
+          "prospective_annualised_opex": 2000000.0,
+          "prospective_annualised_cost": 7000000.0,
+          "modelled_net_benefit": 1851569158.6948318,
+          "cost_effectiveness": 265.5098798135474,
+          "breakeven_expenditure": 1858569158.6948318,
+          "annual_cyber_budget": 1200000000.0,
+          "committed_actual_annualised_spend": 750410958.9041096,
+          "remaining_budget_headroom": 449589041.0958904,
+          "prospective_budget_surplus_deficit": 442589041.0958904,
+          "decision_ready": true,
+          "scenarios": [
+            {
+              "scenario_code": "vendor_data_breach",
+              "scenario_name": "Critical vendor data breach (customer PII)",
+              "current_mean": 22225184.3633229,
+              "prospective_mean": 23217785.82490072,
+              "delta_mean": -992601.4615778215
+            },
+            {
+              "scenario_code": "core_banking_outage",
+              "scenario_name": "Core banking system outage (availability)",
+              "current_mean": 433473167.702453,
+              "prospective_mean": 315331269.6919162,
+              "delta_mean": 118141898.01053679
+            },
+            {
+              "scenario_code": "ransomware",
+              "scenario_name": "Ransomware / destructive malware",
+              "current_mean": 0.0,
+              "prospective_mean": 0.0,
+              "delta_mean": 0.0
+            },
+            {
+              "scenario_code": "insider_fraud",
+              "scenario_name": "Insider-enabled fraud / data misuse",
+              "current_mean": 2961070481.31614,
+              "prospective_mean": 1071315411.4955555,
+              "delta_mean": 1889755069.8205848
+            },
+            {
+              "scenario_code": "ddos",
+              "scenario_name": "DDoS against digital/USSD channels",
+              "current_mean": 4071917858.2569,
+              "prospective_mean": 4297785553.319567,
+              "delta_mean": -225867695.0626669
+            },
+            {
+              "scenario_code": "third_party_api_compromise",
+              "scenario_name": "Third-party/API compromise (open banking)",
+              "current_mean": 111414214.604236,
+              "prospective_mean": 15624226.571973639,
+              "delta_mean": 95789988.03226237
+            },
+            {
+              "scenario_code": "owasp_vulnerability",
+              "scenario_name": "Exploitation of Unidentified OWASP Vulnerability on Critical Customer-Facing Applications",
+              "current_mean": 2824805537.08811,
+              "prospective_mean": 2817676316.6547103,
+              "delta_mean": 7129220.433399677
+            },
+            {
+              "scenario_code": "bec_payment_fraud",
+              "scenario_name": "Business email compromise / payment fraud",
+              "current_mean": 8910216.87419093,
+              "prospective_mean": 34296937.95194548,
+              "delta_mean": -25386721.077754553
+            }
+          ]
+        }
+      },
+      "case_b_portfolio": {
+        "description": "Multi-control portfolio: pam (advanced) + waf (intermediate) evaluated as ONE unified prospective state",
+        "input": {
+          "proposed_controls": [
+            {
+              "control_code": "pam",
+              "proposed_maturity_level": "advanced",
+              "include_capex": true,
+              "capex_amount": 5000000.0,
+              "amortisation_years": 1,
+              "capex_source_type": "CUSTOMER_OVERRIDE",
+              "include_opex": true,
+              "opex_amount": 2000000.0,
+              "opex_source_type": "CUSTOMER_OVERRIDE",
+              "currency": "NGN"
+            },
+            {
+              "control_code": "waf",
+              "proposed_maturity_level": "intermediate",
+              "include_capex": true,
+              "capex_amount": 3000000.0,
+              "amortisation_years": 1,
+              "capex_source_type": "CUSTOMER_OVERRIDE",
+              "include_opex": true,
+              "opex_amount": 1500000.0,
+              "opex_source_type": "CUSTOMER_OVERRIDE",
+              "currency": "NGN"
+            }
+          ],
+          "mode": "DECISION_STRICT",
+          "trials": 10000,
+          "seed": 42,
+          "correlated": true,
+          "reporting_currency": "NGN"
+        },
+        "expected_outputs": {
+          "current_residual": {
+            "eal_mean": 10433816660.2054,
+            "eal_median": 157292454.804251,
+            "p95": 80824080874.0429,
+            "p99": 140357044987.88
+          },
+          "prospective_future": {
+            "eal_mean": 7877568031.406275,
+            "eal_median": 93331099.44977668,
+            "p95": 72743341693.82642,
+            "p99": 134980995154.9043
+          },
+          "delta_eal": 2556248628.7991257,
+          "delta_p95": 8080739180.216476,
+          "delta_p99": 5376049832.975708,
+          "prospective_annualised_capex": 8000000.0,
+          "prospective_annualised_opex": 3500000.0,
+          "prospective_annualised_cost": 11500000.0,
+          "modelled_net_benefit": 2544748628.7991257,
+          "cost_effectiveness": 222.28248946079353,
+          "breakeven_expenditure": 2556248628.7991257,
+          "annual_cyber_budget": 1200000000.0,
+          "committed_actual_annualised_spend": 750410958.9041096,
+          "remaining_budget_headroom": 449589041.0958904,
+          "prospective_budget_surplus_deficit": 438089041.0958904,
+          "decision_ready": true,
+          "scenarios": [
+            {
+              "scenario_code": "vendor_data_breach",
+              "scenario_name": "Critical vendor data breach (customer PII)",
+              "current_mean": 22225184.3633229,
+              "prospective_mean": 21426112.93966415,
+              "delta_mean": 799071.4236587472
+            },
+            {
+              "scenario_code": "core_banking_outage",
+              "scenario_name": "Core banking system outage (availability)",
+              "current_mean": 433473167.702453,
+              "prospective_mean": 601649306.2516799,
+              "delta_mean": -168176138.54922688
+            },
+            {
+              "scenario_code": "ransomware",
+              "scenario_name": "Ransomware / destructive malware",
+              "current_mean": 0.0,
+              "prospective_mean": 0.0,
+              "delta_mean": 0.0
+            },
+            {
+              "scenario_code": "insider_fraud",
+              "scenario_name": "Insider-enabled fraud / data misuse",
+              "current_mean": 2961070481.31614,
+              "prospective_mean": 1126688430.1678226,
+              "delta_mean": 1834382051.1483176
+            },
+            {
+              "scenario_code": "ddos",
+              "scenario_name": "DDoS against digital/USSD channels",
+              "current_mean": 4071917858.2569,
+              "prospective_mean": 4242596421.6917186,
+              "delta_mean": -170678563.43481874
+            },
+            {
+              "scenario_code": "third_party_api_compromise",
+              "scenario_name": "Third-party/API compromise (open banking)",
+              "current_mean": 111414214.604236,
+              "prospective_mean": 50626576.01966122,
+              "delta_mean": 60787638.58457479
+            },
+            {
+              "scenario_code": "owasp_vulnerability",
+              "scenario_name": "Exploitation of Unidentified OWASP Vulnerability on Critical Customer-Facing Applications",
+              "current_mean": 2824805537.08811,
+              "prospective_mean": 1802547062.0524476,
+              "delta_mean": 1022258475.0356624
+            },
+            {
+              "scenario_code": "bec_payment_fraud",
+              "scenario_name": "Business email compromise / payment fraud",
+              "current_mean": 8910216.87419093,
+              "prospective_mean": 32034122.283280253,
+              "delta_mean": -23123905.409089323
+            }
+          ]
+        }
+      },
+      "case_c_diagnostic": {
+        "description": "Risk-only proposal: pam (advanced) without candidate costs in DIAGNOSTIC mode",
+        "input": {
+          "proposed_controls": [
+            {
+              "control_code": "pam",
+              "proposed_maturity_level": "advanced"
+            }
+          ],
+          "mode": "DIAGNOSTIC",
+          "trials": 10000,
+          "seed": 42,
+          "correlated": true,
+          "reporting_currency": "NGN"
+        },
+        "expected_outputs": {
+          "current_residual": {
+            "eal_mean": 10433816660.2054,
+            "eal_median": 157292454.804251,
+            "p95": 80824080874.0429,
+            "p99": 140357044987.88
+          },
+          "prospective_future": {
+            "eal_mean": 8575247501.510569,
+            "eal_median": 116611038.17371309,
+            "p95": 76764058950.72768,
+            "p99": 134515989981.1854
+          },
+          "delta_eal": 1858569158.6948318,
+          "delta_p95": 4060021923.315216,
+          "delta_p99": 5841055006.694611,
+          "prospective_annualised_capex": 0.0,
+          "prospective_annualised_opex": 0.0,
+          "prospective_annualised_cost": 0.0,
+          "modelled_net_benefit": null,
+          "cost_effectiveness": null,
+          "breakeven_expenditure": 1858569158.6948318,
+          "annual_cyber_budget": 1200000000.0,
+          "committed_actual_annualised_spend": 750410958.9041096,
+          "remaining_budget_headroom": 449589041.0958904,
+          "prospective_budget_surplus_deficit": null,
+          "decision_ready": false,
+          "missing_cost_controls_count": 1
+        }
+      }
+    }
+  },
+  "provenance": {
+    "generated_at": "2026-09-11T10:28:04.902622+00:00",
+    "generating_git_commit": "b8a3c8426ff840712b16aee1e791f83f567c7d6a",
+    "generator_module": "backend.scripts.generate_prospective_golden_contract",
+    "validation_context": "QUAN-66 Prospective Golden Regression Contract"
+  }
+}

@@ -111,4 +111,19 @@ Record significant engineering decisions in chronological order.
   (no micro-level stream equivalence across LOO counterfactual branches), strictly isolates automated testing
   to `aeg8_test` with outer-transaction savepoint rollback, and defines formal change governance for intentional
   model updates without database schema changes or migrations (Alembic head remains 0011).
+- ADR-021 — Prospective Golden Regression Contract and Invariants (QUAN-66):
+  Establishes the permanent, multi-layered prospective regression contract anchored by the canonical
+  Gateway Bank Plc prospective fixture (`backend/tests/fixtures/golden_scenario/prospective_golden_v1.json`)
+  and verified by an automated 6-layer regression suite (`backend/tests/test_prospective_golden_regression.py`).
+  Protects the end-to-end prospective investment analysis pipeline: Approved Assessment -> Proposed Control
+  Improvement -> Prospective State -> Monte Carlo -> Delta EAL -> Prospective Cost -> Modelled Net Benefit ->
+  Cost Effectiveness -> Budget Headroom / Surplus / Deficit. Enforces strict epistemic boundaries: production
+  never reads golden fixtures, expected outputs are generated once from current master and frozen in git,
+  and tests never overwrite fixture data. Locks authoritative numerical targets (`rel=1e-5` for MC floats,
+  exact for Decimals), mathematical identities (risk reduction, scenario additivity, candidate cost annualisation,
+  net benefit, cost effectiveness, breakeven expenditure, split budget headroom for configured vs null budget
+  cases E1/E2, and foreign currency isolation Case F), permanent portfolio invariants (single unified state
+  simulation, Gateway Bank non-additivity inequality $\Delta\text{EAL}(P) \ne \sum \Delta\text{EAL}_i$, and Case D
+  negative Net Benefit preservation), accounting isolation (zero persistence mutations across all database tables),
+  and Case H deterministic bit-for-bit repeatability without database migrations (Alembic head remains 0011).
 
