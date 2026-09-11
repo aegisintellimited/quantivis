@@ -499,8 +499,9 @@ class InvestmentAnalysisIn(BaseModel):
     Unified request contract for both single-control screening and multi-control portfolio analysis.
     """
     proposed_controls: list[ProposedControlInvestmentIn] = Field(
-        default_factory=list,
-        description="List of candidate control modifications and their prospective costs",
+        ...,
+        min_length=1,
+        description="List of candidate control modifications and their prospective costs (at least one required)",
     )
     reporting_currency: str = Field(
         default="NGN",
@@ -517,13 +518,13 @@ class InvestmentAnalysisIn(BaseModel):
 
 class BudgetHeadroomOut(BaseModel):
     """Authoritative actual budget and headroom metrics."""
-    annual_cyber_budget: float | None = None
-    committed_actual_annualised_spend: float = 0.0
-    remaining_budget_headroom: float | None = None
-    prospective_budget_surplus_deficit: float | None = None
+    annual_cyber_budget: Decimal | None = None
+    committed_actual_annualised_spend: Decimal = Decimal("0")
+    remaining_budget_headroom: Decimal | None = None
+    prospective_budget_surplus_deficit: Decimal | None = None
     actual_investments_count: int = 0
     reference_investments_count: int = 0
-    non_matching_annualised_actual_spend: dict[str, float] = Field(default_factory=dict)
+    non_matching_annualised_actual_spend: dict[str, Decimal] = Field(default_factory=dict)
 
     model_config = {"frozen": True}
 
@@ -531,9 +532,9 @@ class BudgetHeadroomOut(BaseModel):
 class DecisionSynthesisOut(BaseModel):
     """Authoritative executive decision synthesis metrics."""
     decision_ready: bool
-    modelled_net_benefit: float | None = None
-    cost_effectiveness: float | None = None
-    breakeven_expenditure: float | None = None
+    modelled_net_benefit: Decimal | None = None
+    cost_effectiveness: Decimal | None = None
+    breakeven_expenditure: Decimal | None = None
     status_reason: str | None = None
 
     model_config = {"frozen": True}
@@ -564,14 +565,14 @@ class InvestmentAnalysisOut(BaseModel):
 
     # Decision Synthesis (QUAN-64)
     decision_synthesis: DecisionSynthesisOut
-    modelled_net_benefit: float | None = None
-    cost_effectiveness: float | None = None
-    breakeven_expenditure: float | None = None
+    modelled_net_benefit: Decimal | None = None
+    cost_effectiveness: Decimal | None = None
+    breakeven_expenditure: Decimal | None = None
 
     # Budget Headroom (QUAN-64)
     budget_headroom: BudgetHeadroomOut
-    remaining_budget_headroom: float | None = None
-    prospective_budget_surplus_deficit: float | None = None
+    remaining_budget_headroom: Decimal | None = None
+    prospective_budget_surplus_deficit: Decimal | None = None
 
     # Diagnostics
     status_reason: str | None = None
