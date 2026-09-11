@@ -145,6 +145,11 @@ multi-person coordination.
 - [x] QUAN-56: Control Contribution: relative share attribution and Leave-One-Out methodology architecture (ADR-019)
 - [x] QUAN-57A: Golden Scenario canonical definition, Gateway Bank Plc demo tenant, deterministic seed/bootstrap, and safety guards (QUAN-60)
 - [x] QUAN-57B: Golden Regression Contract, authoritative expected outputs, mathematical invariants, and reproducibility suite (ADR-020)
+- [x] QUAN-62: Prospective Risk Engine: paired counterfactual Monte Carlo simulation of proposed control improvements without persistence
+- [x] QUAN-63: Prospective Cost Engine: candidate cost evaluation, straight-line economic amortisation, annualisation, and source provenance
+- [x] QUAN-64: Decision Synthesis & Budget Headroom: modelled net benefit, cost effectiveness, breakeven, and actual budget headroom domain service
+- [x] QUAN-65: Interactive Prospective Investment Analysis Presentation: comparative risk pillars, decision synthesis cards, headroom bar, and proposal builder
+- [x] QUAN-66: Prospective Golden Regression Contract, authoritative expected outputs, mathematical identities, and invariants (ADR-021)
 - [x] Security Hardening: `.env` file permissions set to 600, `.gitignore` entries comprehensive, `docker-compose.yml` DB credentials parameterized
 - [x] Git & Docs: `CLAUDE.md` push targets updated to reference `master` branch; archive bundles ignored
 
