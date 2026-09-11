@@ -93,6 +93,24 @@ from app.simulation_reader import (
     build_simulation_run_out,
     get_latest_simulation_run,
 )
+from app.investment_analysis import (
+    InvestmentAnalysisIn,
+    InvestmentAnalysisOut,
+    evaluate_investment_analysis,
+)
+from app.prospective_cost import (
+    ConflictingSourceClaimError,
+    IncompleteCostDenominatorError,
+    InvalidAmortisationError,
+    InvalidOperatingPeriodError,
+)
+from app.prospective_risk import (
+    AssessmentNotApprovedError as ProspectiveRiskNotApprovedError,
+    AssessmentNotCalibratedError,
+    DuplicateControlProposalError,
+    InvalidMaturityLevelError,
+    UnknownControlCodeError as ProspectiveUnknownControlCodeError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -511,4 +529,72 @@ def read_assessment_control_contribution_v1(
 ):
     """QUAN-56 v1 route alias matching ADR-019 specification."""
     return read_assessment_control_contribution(assessment_id=assessment_id, user=user, db=db)
+
+
+# --- Investment Analysis Decision Synthesis & Budget Headroom (QUAN-64) ---
+
+@router.post("/{assessment_id}/investment-analysis", response_model=InvestmentAnalysisOut)
+def evaluate_assessment_investment_analysis(
+    assessment_id: uuid.UUID,
+    payload: InvestmentAnalysisIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-64: synthesizes prospective risk reduction (QUAN-62) and prospective
+    candidate costs (QUAN-63) with actual budget headroom into an executive decision artifact.
+    Open to all assessment-authorised roles (RISK_ANALYST, CISO, EXECUTIVE, ADMINISTRATOR)."""
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR)
+
+    if assessment.status != "approved":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Assessment {assessment.id} has unapproved status '{assessment.status}'. Prospective investment analysis requires an approved assessment.",
+        )
+
+    try:
+        return evaluate_investment_analysis(db, assessment, payload)
+    except IncompleteCostDenominatorError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "message": str(exc),
+                "error_type": "IncompleteCostDenominatorError",
+                "missing_controls": [d.model_dump() for d in exc.missing_controls],
+            },
+        ) from exc
+    except (
+        ProspectiveRiskNotApprovedError,
+        AssessmentNotCalibratedError,
+    ) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except (
+        DuplicateControlProposalError,
+        InvalidMaturityLevelError,
+        ProspectiveUnknownControlCodeError,
+        ConflictingSourceClaimError,
+        InvalidAmortisationError,
+        InvalidOperatingPeriodError,
+        ValueError,
+    ) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+
+@router_v1.post("/{assessment_id}/investment-analysis", response_model=InvestmentAnalysisOut)
+def evaluate_assessment_investment_analysis_v1(
+    assessment_id: uuid.UUID,
+    payload: InvestmentAnalysisIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """QUAN-64 v1 route alias matching canonical specification."""
+    return evaluate_assessment_investment_analysis(
+        assessment_id=assessment_id, payload=payload, user=user, db=db
+    )
 
