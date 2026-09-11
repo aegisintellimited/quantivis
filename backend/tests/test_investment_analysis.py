@@ -297,33 +297,57 @@ def test_delta_p95_p99_identities():
 
 
 def test_net_benefit_identity_positive_and_negative():
-    """Net Benefit = ΔEAL - Cprospective. Must not clamp negative."""
+    """Net Benefit = ΔEAL - Cprospective. Must not clamp negative and preserve Decimal precision."""
     # Positive
-    assert calculate_net_benefit(40_000_000.0, Decimal("15000000.0")) == 25_000_000.0
+    nb1 = calculate_net_benefit(Decimal("40000000.0"), Decimal("15000000.0"))
+    assert nb1 == Decimal("25000000.0")
+    assert isinstance(nb1, Decimal)
+
+    # Precision test with exact cents/fractional amounts
+    nb_prec = calculate_net_benefit(Decimal("10000000.55"), Decimal("2000000.20"))
+    assert nb_prec == Decimal("8000000.35")
+    assert isinstance(nb_prec, Decimal)
+
     # Negative Net Benefit preserved
-    assert calculate_net_benefit(10_000_000.0, Decimal("25000000.0")) == -15_000_000.0
+    nb2 = calculate_net_benefit(Decimal("10000000.0"), Decimal("25000000.0"))
+    assert nb2 == Decimal("-15000000.0")
+    assert isinstance(nb2, Decimal)
+
     # Negative ΔEAL with positive cost
-    assert calculate_net_benefit(-10_000_000.0, Decimal("5000000.0")) == -15_000_000.0
+    nb3 = calculate_net_benefit(Decimal("-10000000.0"), Decimal("5000000.0"))
+    assert nb3 == Decimal("-15000000.0")
+    assert isinstance(nb3, Decimal)
 
 
 def test_cost_effectiveness_identity_and_zero_cost():
-    """Cost Effectiveness = ΔEAL / Cprospective. None when Cprospective == 0."""
-    assert calculate_cost_effectiveness(40_000_000.0, Decimal("20000000.0")) == 2.0
-    assert calculate_cost_effectiveness(30_000_000.0, Decimal("10000000.0")) == 3.0
+    """Cost Effectiveness = ΔEAL / Cprospective. None when Cprospective == 0. Preserves Decimal."""
+    ce1 = calculate_cost_effectiveness(Decimal("40000000.0"), Decimal("20000000.0"))
+    assert ce1 == Decimal("2")
+    assert isinstance(ce1, Decimal)
+
+    ce2 = calculate_cost_effectiveness(Decimal("30000000.0"), Decimal("10000000.0"))
+    assert ce2 == Decimal("3")
+    assert isinstance(ce2, Decimal)
+
     # Zero cost returns None
-    assert calculate_cost_effectiveness(40_000_000.0, Decimal("0.0")) is None
-    assert calculate_cost_effectiveness(40_000_000.0, 0.0) is None
+    assert calculate_cost_effectiveness(Decimal("40000000.0"), Decimal("0.0")) is None
+    assert calculate_cost_effectiveness(Decimal("40000000.0"), 0.0) is None
+    assert calculate_cost_effectiveness(Decimal("40000000.0"), Decimal("0")) is None
+
     # Negative delta
-    assert calculate_cost_effectiveness(-20_000_000.0, Decimal("10000000.0")) == -2.0
+    ce_neg = calculate_cost_effectiveness(Decimal("-20000000.0"), Decimal("10000000.0"))
+    assert ce_neg == Decimal("-2")
+    assert isinstance(ce_neg, Decimal)
 
 
 def test_breakeven_expenditure_identity():
-    """Breakeven = ΔEAL (expenditure at which Net Benefit reaches zero)."""
-    delta_eal = 45_500_000.0
-    breakeven = calculate_breakeven_expenditure(delta_eal)
-    assert breakeven == delta_eal
+    """Breakeven = ΔEAL (expenditure at which Net Benefit reaches zero). Preserves Decimal."""
+    delta_eal = 45_500_000.75
+    breakeven = calculate_breakeven_expenditure(Decimal(str(delta_eal)))
+    assert breakeven == Decimal(str(delta_eal))
+    assert isinstance(breakeven, Decimal)
     # At cost equal to breakeven, Net Benefit is zero
-    assert calculate_net_benefit(delta_eal, Decimal(str(breakeven))) == 0.0
+    assert calculate_net_benefit(Decimal(str(delta_eal)), breakeven) == Decimal("0.00")
 
 
 def test_budget_headroom_identities():
@@ -334,28 +358,36 @@ def test_budget_headroom_identities():
     - Deficit: headroom - prospective_cost < 0
     - Null budget: None
     - Overbudget: negative headroom preserved
+    All preserving Decimal precision.
     """
     # 1. Normal Headroom & Surplus
-    budget = 100_000_000.0
-    committed = 60_000_000.0
+    budget = Decimal("100000000.0")
+    committed = Decimal("60000000.0")
     headroom = calculate_remaining_budget_headroom(budget, committed)
-    assert headroom == 40_000_000.0
+    assert headroom == Decimal("40000000.0")
+    assert isinstance(headroom, Decimal)
+
     surplus = calculate_prospective_budget_surplus_deficit(headroom, Decimal("30000000.0"))
-    assert surplus == 10_000_000.0
+    assert surplus == Decimal("10000000.0")
+    assert isinstance(surplus, Decimal)
 
     # 2. Deficit
     deficit = calculate_prospective_budget_surplus_deficit(headroom, Decimal("50000000.0"))
-    assert deficit == -10_000_000.0
+    assert deficit == Decimal("-10000000.0")
+    assert isinstance(deficit, Decimal)
 
     # 3. NULL budget returns None
     assert calculate_remaining_budget_headroom(None, committed) is None
     assert calculate_prospective_budget_surplus_deficit(None, Decimal("10000000.0")) is None
 
     # 4. Committed already exceeds budget (negative headroom preserved)
-    overbudget_headroom = calculate_remaining_budget_headroom(50_000_000.0, 70_000_000.0)
-    assert overbudget_headroom == -20_000_000.0
+    overbudget_headroom = calculate_remaining_budget_headroom(Decimal("50000000.0"), Decimal("70000000.0"))
+    assert overbudget_headroom == Decimal("-20000000.0")
+    assert isinstance(overbudget_headroom, Decimal)
+
     deep_deficit = calculate_prospective_budget_surplus_deficit(overbudget_headroom, Decimal("10000000.0"))
-    assert deep_deficit == -30_000_000.0
+    assert deep_deficit == Decimal("-30000000.0")
+    assert isinstance(deep_deficit, Decimal)
 
 
 # =========================================================================
@@ -406,22 +438,30 @@ def test_single_control_investment_analysis(db: Session):
 
     # Cost: CAPEX 10M / 2 = 5M; OPEX = 3M -> Total = 8M NGN
     assert result.prospective_annualised_cost == Decimal("8000000.0")
+    assert isinstance(result.prospective_annualised_cost, Decimal)
 
-    # Net Benefit = delta_eal - 8M
+    # Net Benefit = delta_eal - 8M (strictly Decimal)
     expected_net_benefit = result.delta_eal - 8_000_000.0
-    assert result.modelled_net_benefit == pytest.approx(expected_net_benefit)
+    assert float(result.modelled_net_benefit) == pytest.approx(expected_net_benefit)
+    assert isinstance(result.modelled_net_benefit, Decimal)
 
-    # Cost effectiveness = delta_eal / 8M
+    # Cost effectiveness = delta_eal / 8M (strictly Decimal)
     expected_ce = result.delta_eal / 8_000_000.0
-    assert result.cost_effectiveness == pytest.approx(expected_ce)
+    assert float(result.cost_effectiveness) == pytest.approx(expected_ce)
+    assert isinstance(result.cost_effectiveness, Decimal)
 
-    # Breakeven = delta_eal
-    assert result.breakeven_expenditure == result.delta_eal
+    # Breakeven = delta_eal (strictly Decimal)
+    assert result.breakeven_expenditure == Decimal(str(result.delta_eal))
+    assert isinstance(result.breakeven_expenditure, Decimal)
 
-    # Budget headroom: budget = 100M, committed = 0 -> remaining = 100M
+    # Budget headroom: budget = 100M, committed = 0 -> remaining = 100M (strictly Decimal)
     assert result.remaining_budget_headroom == 100_000_000.0
-    # Surplus: 100M - 8M = 92M
+    assert isinstance(result.remaining_budget_headroom, Decimal)
+    # Surplus: 100M - 8M = 92M (strictly Decimal)
     assert result.prospective_budget_surplus_deficit == 92_000_000.0
+    assert isinstance(result.prospective_budget_surplus_deficit, Decimal)
+    assert isinstance(result.budget_headroom.annual_cyber_budget, Decimal)
+    assert isinstance(result.budget_headroom.committed_actual_annualised_spend, Decimal)
 
 
 def test_portfolio_unified_execution_and_non_additivity(db: Session):
@@ -715,16 +755,20 @@ def test_budget_headroom_with_actual_and_reference_investments(db: Session):
 
     headroom = result.budget_headroom
     assert headroom.annual_cyber_budget == 80_000_000.0
+    assert isinstance(headroom.annual_cyber_budget, Decimal)
     # 10M OPEX + 10M CAPEX = 20M committed spend (reference cost excluded)
-    assert headroom.committed_actual_annualised_spend == pytest.approx(20_000_000.0, rel=1e-3)
+    assert float(headroom.committed_actual_annualised_spend) == pytest.approx(20_000_000.0, rel=1e-3)
+    assert isinstance(headroom.committed_actual_annualised_spend, Decimal)
     assert headroom.actual_investments_count == 2
     assert headroom.reference_investments_count == 1
 
-    expected_remaining = 80_000_000.0 - headroom.committed_actual_annualised_spend
-    assert result.remaining_budget_headroom == pytest.approx(expected_remaining)
+    expected_remaining = Decimal("80000000.0") - headroom.committed_actual_annualised_spend
+    assert result.remaining_budget_headroom == expected_remaining
+    assert isinstance(result.remaining_budget_headroom, Decimal)
 
-    expected_surplus = expected_remaining - 15_000_000.0
-    assert result.prospective_budget_surplus_deficit == pytest.approx(expected_surplus)
+    expected_surplus = expected_remaining - Decimal("15000000.0")
+    assert result.prospective_budget_surplus_deficit == expected_surplus
+    assert isinstance(result.prospective_budget_surplus_deficit, Decimal)
 
 
 def test_budget_headroom_null_budget(db: Session):
@@ -811,7 +855,7 @@ def test_api_unauthenticated_returns_401(client: TestClient, db: Session):
     assessment_id = uuid.uuid4()
     res = client.post(
         f"/api/assessments/{assessment_id}/investment-analysis",
-        json={"proposed_controls": []},
+        json={"proposed_controls": [{"control_code": "pam", "proposed_maturity_level": "advanced"}]},
     )
     assert res.status_code == 401
 
@@ -826,7 +870,7 @@ def test_api_cross_tenant_returns_403(client: TestClient, db: Session):
     res = client.post(
         f"/api/assessments/{assessment.id}/investment-analysis",
         headers={"Authorization": f"Bearer {token2}"},
-        json={"proposed_controls": []},
+        json={"proposed_controls": [{"control_code": "pam", "proposed_maturity_level": "advanced"}]},
     )
     assert res.status_code == 403
 
@@ -878,10 +922,31 @@ def test_api_review_gate_unapproved_returns_400(client: TestClient, db: Session)
     res = client.post(
         f"/api/assessments/{assessment.id}/investment-analysis",
         headers={"Authorization": f"Bearer {token}"},
-        json={"proposed_controls": []},
+        json={"proposed_controls": [{"control_code": "pam", "proposed_maturity_level": "advanced"}]},
     )
     assert res.status_code == 400
     assert "unapproved" in res.json()["detail"].lower()
+
+
+def test_api_empty_proposed_controls_returns_422(client: TestClient, db: Session):
+    """Request contract requires at least one proposed control; empty list returns 422."""
+    org, user, token = _make_test_org_and_user(db)
+    assessment, _ = _setup_approved_assessment(db, org, user)
+
+    res = client.post(
+        f"/api/assessments/{assessment.id}/investment-analysis",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"proposed_controls": []},
+    )
+    assert res.status_code == 422
+    errors = res.json()["detail"]
+    assert any("proposed_controls" in str(err) for err in errors)
+
+
+def test_investment_analysis_in_empty_controls_validation():
+    """InvestmentAnalysisIn schema rejects empty proposed_controls list."""
+    with pytest.raises(ValueError):
+        InvestmentAnalysisIn(proposed_controls=[])
 
 
 def test_api_decision_strict_incomplete_cost_returns_422(client: TestClient, db: Session):

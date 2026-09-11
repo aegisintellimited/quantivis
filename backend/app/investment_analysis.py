@@ -142,71 +142,82 @@ def calculate_delta_p99(current_p99: float, prospective_p99: float) -> float:
 
 
 def calculate_net_benefit(
-    delta_eal: float,
-    prospective_annualised_cost: float | Decimal,
-) -> float:
+    delta_eal: Decimal | float | int | str,
+    prospective_annualised_cost: Decimal | float | int | str,
+) -> Decimal:
     """
     Computes Net Benefit:
         Net Benefit = ΔEAL − Cprospective
-    Does NOT clamp negative Net Benefit.
+    Preserves Decimal precision. Does NOT clamp negative Net Benefit.
     """
-    return float(delta_eal) - float(prospective_annualised_cost)
+    d_eal = to_decimal(delta_eal)
+    d_cost = to_decimal(prospective_annualised_cost)
+    return d_eal - d_cost
 
 
 def calculate_cost_effectiveness(
-    delta_eal: float,
-    prospective_annualised_cost: float | Decimal,
-) -> float | None:
+    delta_eal: Decimal | float | int | str,
+    prospective_annualised_cost: Decimal | float | int | str,
+) -> Decimal | None:
     """
     Computes Cost Effectiveness:
         Cost Effectiveness = ΔEAL / Cprospective
     If Cprospective == 0, returns None.
+    Preserves Decimal precision.
     """
-    cost_flt = float(prospective_annualised_cost)
-    if cost_flt == 0.0:
+    d_cost = to_decimal(prospective_annualised_cost)
+    if d_cost is None or d_cost == Decimal("0"):
         return None
-    return float(delta_eal) / cost_flt
+    d_eal = to_decimal(delta_eal)
+    if d_eal is None:
+        return None
+    return d_eal / d_cost
 
 
-def calculate_breakeven_expenditure(delta_eal: float) -> float:
+def calculate_breakeven_expenditure(delta_eal: Decimal | float | int | str) -> Decimal:
     """
     Computes Breakeven / Maximum Justifiable Expenditure:
         Breakeven = ΔEAL
     (The prospective annualised spend at which Net Benefit reaches exactly zero).
+    Preserves Decimal precision.
     """
-    return float(delta_eal)
+    return to_decimal(delta_eal)
 
 
 def calculate_remaining_budget_headroom(
-    annual_cyber_budget: float | None,
-    committed_actual_spend: float,
-) -> float | None:
+    annual_cyber_budget: Decimal | float | int | str | None,
+    committed_actual_spend: Decimal | float | int | str,
+) -> Decimal | None:
     """
     Computes Remaining Budget Headroom:
         Remaining Budget Headroom = Annual Cyber Budget − Committed Actual Annualised Spend
     If annual_cyber_budget is None:
         returns None (never substitute zero).
-    Preserves negative headroom if committed actual spend exceeds budget.
+    Preserves negative headroom if committed actual spend exceeds budget in full Decimal precision.
     """
     if annual_cyber_budget is None:
         return None
-    return float(annual_cyber_budget) - float(committed_actual_spend)
+    d_budget = to_decimal(annual_cyber_budget)
+    d_spend = to_decimal(committed_actual_spend)
+    return d_budget - d_spend
 
 
 def calculate_prospective_budget_surplus_deficit(
-    remaining_budget_headroom: float | None,
-    prospective_annualised_cost: float | Decimal | None,
-) -> float | None:
+    remaining_budget_headroom: Decimal | float | int | str | None,
+    prospective_annualised_cost: Decimal | float | int | str | None,
+) -> Decimal | None:
     """
     Computes Prospective Budget Surplus/Deficit:
         Prospective Budget Surplus/Deficit = Remaining Budget Headroom − Prospective Annualised Cost
     If remaining_budget_headroom or prospective_annualised_cost is None:
         returns None.
-    Preserves negative values (deficits) without clamping.
+    Preserves negative values (deficits) without clamping in full Decimal precision.
     """
     if remaining_budget_headroom is None or prospective_annualised_cost is None:
         return None
-    return float(remaining_budget_headroom) - float(prospective_annualised_cost)
+    d_headroom = to_decimal(remaining_budget_headroom)
+    d_cost = to_decimal(prospective_annualised_cost)
+    return d_headroom - d_cost
 
 
 # Schemas and contracts are canonically defined in app.schemas:
@@ -319,10 +330,10 @@ def evaluate_investment_analysis(
     # 5. Upstream Execution: Actual Investments & Budget Headroom (QUAN-54 & ADR-018)
     all_investments: list[SecurityInvestment] = list_investments(db, assessment)
 
-    committed_actual_annualised_spend = 0.0
+    committed_actual_annualised_spend = Decimal("0")
     actual_investments_count = 0
     reference_investments_count = 0
-    non_matching_annualised_actual_spend: dict[str, float] = {}
+    non_matching_annualised_actual_spend: dict[str, Decimal] = {}
 
     for inv in all_investments:
         if inv.is_reference_cost:
@@ -331,16 +342,16 @@ def evaluate_investment_analysis(
 
         actual_investments_count += 1
         inv_curr = inv.currency.upper()
-        ann_spend = annualise_investment(inv)
+        ann_spend = to_decimal(annualise_investment(inv))
 
         if inv_curr == reporting_curr:
             committed_actual_annualised_spend += ann_spend
         else:
             non_matching_annualised_actual_spend[inv_curr] = (
-                non_matching_annualised_actual_spend.get(inv_curr, 0.0) + ann_spend
+                non_matching_annualised_actual_spend.get(inv_curr, Decimal("0")) + ann_spend
             )
 
-    annual_budget = float(assessment.annual_cyber_budget) if assessment.annual_cyber_budget is not None else None
+    annual_budget = to_decimal(assessment.annual_cyber_budget) if assessment.annual_cyber_budget is not None else None
     remaining_budget_headroom = calculate_remaining_budget_headroom(
         annual_cyber_budget=annual_budget,
         committed_actual_spend=committed_actual_annualised_spend,
@@ -362,12 +373,14 @@ def evaluate_investment_analysis(
     delta_p95 = risk_result.delta_p95
     delta_p99 = risk_result.delta_p99
 
+    # Explicit conversion of float risk metrics from QUAN-62 to Decimal at the financial synthesis boundary
+    delta_eal_dec = Decimal(str(delta_eal))
     prospective_annualised_cost = cost_result.total_annualised_cost
-    breakeven_expenditure = calculate_breakeven_expenditure(delta_eal)
+    breakeven_expenditure = calculate_breakeven_expenditure(delta_eal_dec)
 
     if is_decision_ready:
-        modelled_net_benefit = calculate_net_benefit(delta_eal, prospective_annualised_cost)
-        cost_effectiveness = calculate_cost_effectiveness(delta_eal, prospective_annualised_cost)
+        modelled_net_benefit = calculate_net_benefit(delta_eal_dec, prospective_annualised_cost)
+        cost_effectiveness = calculate_cost_effectiveness(delta_eal_dec, prospective_annualised_cost)
         prospective_budget_surplus_deficit = calculate_prospective_budget_surplus_deficit(
             remaining_budget_headroom=remaining_budget_headroom,
             prospective_annualised_cost=prospective_annualised_cost,
