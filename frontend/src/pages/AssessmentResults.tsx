@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchProgrammeValue } from "../api/programmeValue";
@@ -68,6 +68,29 @@ export function AssessmentResultsPage() {
           {programmeValueQuery.data && (
             <ProgrammeValueDashboard assessmentId={id as string} data={programmeValueQuery.data} />
           )}
+
+          {/* QUAN-65: Executive What-If Analysis CTA */}
+          <div className="mb-6 rounded-xl border border-accent/30 bg-accent/10 p-5 shadow-card flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="rounded bg-accent/20 px-2 py-0.5 text-xs font-semibold text-accent">
+                  Prospective Simulation
+                </span>
+                <h3 className="text-sm font-semibold text-white">
+                  Future Investment Analysis &amp; What-If Modeling
+                </h3>
+              </div>
+              <p className="mt-1 text-xs text-slate-300">
+                Simulate the probabilistic risk reduction and Modelled Net Benefit of proposed candidate controls before committing capital.
+              </p>
+            </div>
+            <Link
+              to={`/assessments/${id}/investment-analysis`}
+              className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-white shadow hover:bg-accent/90 transition-colors"
+            >
+              Simulate Proposed Investments (What-If) →
+            </Link>
+          </div>
 
           {/* QUAN-56: Executive Control Contribution & Relative Attribution */}
           <ControlContributionPanel assessmentId={id as string} />
