@@ -137,6 +137,23 @@ export function AssessmentInvestmentAnalysisPage() {
     setIsEvaluating(true);
     setEvaluationError(null);
 
+    // Validate UI state: Candidate CAPEX strictly requires explicit amortisation_years (>= 1).
+    // Frontend may NOT silently invent default economic assumptions (such as 1 year).
+    for (const p of proposedControls) {
+      const hasCapexAmount = p.include_capex && p.capex_amount.trim() !== "";
+      if (hasCapexAmount) {
+        const rawAmort = String(p.amortisation_years ?? "").trim();
+        const parsedAmort = rawAmort !== "" ? parseInt(rawAmort, 10) : null;
+        if (parsedAmort === null || isNaN(parsedAmort) || parsedAmort < 1) {
+          setEvaluationError(
+            `Explicit amortisation period (years >= 1) is strictly required when candidate CAPEX is specified for control '${p.control_name || p.control_code}'.`
+          );
+          setIsEvaluating(false);
+          return;
+        }
+      }
+    }
+
     const payload: InvestmentAnalysisIn = {
       proposed_controls: proposedControls.map((p) => {
         const capexNum =
@@ -147,9 +164,12 @@ export function AssessmentInvestmentAnalysisPage() {
           p.include_opex && p.opex_amount.trim() !== ""
             ? parseFloat(p.opex_amount)
             : null;
-        const amortYears = p.include_capex
-          ? parseInt(String(p.amortisation_years), 10) || 1
-          : null;
+        const rawAmort = String(p.amortisation_years ?? "").trim();
+        const parsedAmort = rawAmort !== "" ? parseInt(rawAmort, 10) : null;
+        const amortYears =
+          p.include_capex && parsedAmort !== null && !isNaN(parsedAmort) && parsedAmort >= 1
+            ? parsedAmort
+            : null;
 
         return {
           control_code: p.control_code,

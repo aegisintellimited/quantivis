@@ -76,6 +76,8 @@ describe("QUAN-65 Slice 65.4: ProposalBuilder", () => {
     expect(screen.queryByTestId("empty-proposal-state")).not.toBeInTheDocument();
     expect(screen.getByTestId("proposed-control-pam")).toBeInTheDocument();
     expect(screen.getByTestId("proposal-mode-badge")).toHaveTextContent("Single-Control Screening");
+    expect(screen.getByTestId("input-amortisation-pam")).toHaveValue(null);
+    expect(screen.getByTestId("input-amortisation-pam")).toHaveAttribute("placeholder", "e.g. 3");
 
     const evalBtn = screen.getByTestId("btn-evaluate-proposal");
     expect(evalBtn).toBeEnabled();
@@ -90,7 +92,7 @@ describe("QUAN-65 Slice 65.4: ProposalBuilder", () => {
       proposed_maturity_level: "intermediate",
       include_capex: true,
       capex_amount: "",
-      amortisation_years: 1,
+      amortisation_years: "",
       capex_source_type: "CUSTOMER_OVERRIDE",
       capex_source_reference: "",
       capex_override_reason: "",
