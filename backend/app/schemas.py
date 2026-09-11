@@ -2,7 +2,7 @@ import re
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
@@ -450,4 +450,132 @@ class ProspectiveRiskEvaluationResult(BaseModel):
     delta_p99: float
     scenarios: list[ProspectiveScenarioDelta]
     proposed_controls_evaluated: list[ProposedControlMaturity]
+
+
+# --- Investment Analysis Decision Synthesis & Budget Headroom (QUAN-64) ---
+
+class ProposedControlInvestmentIn(BaseModel):
+    """
+    Input specification for a proposed control modification and candidate cost item.
+    Reuses QUAN-63 provenance and source semantics.
+    """
+    control_code: str = Field(..., description="Control code from pinned Knowledge Base (e.g. 'mfa')")
+    proposed_maturity_level: str = Field(..., description="Target maturity: not_implemented, basic, intermediate, advanced")
+
+    # Candidate cost specifications
+    include_capex: bool = Field(default=True, description="Whether to evaluate CAPEX for this control")
+    capex_amount: Decimal | None = Field(default=None, description="Candidate CAPEX amount")
+    capex_source_type: ProspectiveCostSource | None = Field(default=None, description="Explicit source type for CAPEX")
+    capex_source_reference: str | None = Field(default=None, description="Document/vendor reference for CAPEX override")
+    capex_override_reason: str | None = Field(default=None, description="Business rationale for CAPEX override")
+
+    include_opex: bool = Field(default=True, description="Whether to evaluate OPEX for this control")
+    opex_amount: Decimal | None = Field(default=None, description="Candidate recurring OPEX amount")
+    opex_source_type: ProspectiveCostSource | None = Field(default=None, description="Explicit source type for OPEX")
+    opex_source_reference: str | None = Field(default=None, description="Document/vendor reference for OPEX override")
+    opex_override_reason: str | None = Field(default=None, description="Business rationale for OPEX override")
+
+    # Shared fallback source/provenance fields
+    source_type: ProspectiveCostSource | None = Field(default=None, description="Default source type for both CAPEX/OPEX if not specified separately")
+    source_reference: str | None = Field(default=None, description="Default source reference for both CAPEX/OPEX")
+    override_reason: str | None = Field(default=None, description="Default override reason for both CAPEX/OPEX")
+
+    # Amortisation & Operating Period
+    amortisation_years: int | None = Field(default=None, description="Asset lifetime in years for CAPEX straight-line amortisation (>= 1)")
+    period_start: date | None = Field(default=None, description="OPEX period start date")
+    period_end: date | None = Field(default=None, description="OPEX exclusive period end date [start, end)")
+
+    currency: str = Field(default="NGN", description="Currency of candidate costs (default NGN)")
+
+    @field_validator("capex_amount", "opex_amount", mode="before")
+    @classmethod
+    def parse_amounts(cls, v: Any) -> Decimal | None:
+        from app.prospective_cost import to_decimal
+        return to_decimal(v)
+
+
+class InvestmentAnalysisIn(BaseModel):
+    """
+    Unified request contract for both single-control screening and multi-control portfolio analysis.
+    """
+    proposed_controls: list[ProposedControlInvestmentIn] = Field(
+        default_factory=list,
+        description="List of candidate control modifications and their prospective costs",
+    )
+    reporting_currency: str = Field(
+        default="NGN",
+        description="Primary reporting currency (default 'NGN')",
+    )
+    mode: ProspectiveEvaluationMode = Field(
+        default=ProspectiveEvaluationMode.DECISION_STRICT,
+        description="Evaluation mode: DECISION_STRICT (requires complete costs) or DIAGNOSTIC",
+    )
+    trials: int = Field(default=10_000, ge=1, description="Number of Monte Carlo trials (default 10,000)")
+    seed: int = Field(default=42, description="Deterministic PRNG seed (default 42)")
+    correlated: bool = Field(default=True, description="Whether to apply copula correlation (default True)")
+
+
+class BudgetHeadroomOut(BaseModel):
+    """Authoritative actual budget and headroom metrics."""
+    annual_cyber_budget: float | None = None
+    committed_actual_annualised_spend: float = 0.0
+    remaining_budget_headroom: float | None = None
+    prospective_budget_surplus_deficit: float | None = None
+    actual_investments_count: int = 0
+    reference_investments_count: int = 0
+    non_matching_annualised_actual_spend: dict[str, float] = Field(default_factory=dict)
+
+    model_config = {"frozen": True}
+
+
+class DecisionSynthesisOut(BaseModel):
+    """Authoritative executive decision synthesis metrics."""
+    decision_ready: bool
+    modelled_net_benefit: float | None = None
+    cost_effectiveness: float | None = None
+    breakeven_expenditure: float | None = None
+    status_reason: str | None = None
+
+    model_config = {"frozen": True}
+
+
+class InvestmentAnalysisOut(BaseModel):
+    """
+    Authoritative response contract for Investment Analysis Decision Synthesis & Budget Headroom.
+    Combines paired Monte Carlo risk evaluation (QUAN-62), prospective cost evaluation (QUAN-63),
+    and actual budget headroom metrics into an executive decision artifact.
+    """
+    assessment_id: uuid.UUID
+    knowledge_base_version_id: uuid.UUID
+    reporting_currency: str = "NGN"
+    mode: ProspectiveEvaluationMode
+    decision_ready: bool
+    is_cached: bool = False
+
+    # Risk Reduction (QUAN-62)
+    delta_eal: float
+    delta_p95: float
+    delta_p99: float
+    risk_evaluation: ProspectiveRiskEvaluationResult
+
+    # Prospective Cost (QUAN-63)
+    prospective_annualised_cost: Decimal
+    cost_evaluation: ProspectiveCostEvaluationResult
+
+    # Decision Synthesis (QUAN-64)
+    decision_synthesis: DecisionSynthesisOut
+    modelled_net_benefit: float | None = None
+    cost_effectiveness: float | None = None
+    breakeven_expenditure: float | None = None
+
+    # Budget Headroom (QUAN-64)
+    budget_headroom: BudgetHeadroomOut
+    remaining_budget_headroom: float | None = None
+    prospective_budget_surplus_deficit: float | None = None
+
+    # Diagnostics
+    status_reason: str | None = None
+    missing_cost_controls: list[MissingCostDiagnostic] = Field(default_factory=list)
+
+    model_config = {"frozen": True}
 
