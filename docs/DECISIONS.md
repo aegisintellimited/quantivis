@@ -126,4 +126,11 @@ Record significant engineering decisions in chronological order.
   simulation, Gateway Bank non-additivity inequality $\Delta\text{EAL}(P) \ne \sum \Delta\text{EAL}_i$, and Case D
   negative Net Benefit preservation), accounting isolation (zero persistence mutations across all database tables),
   and Case H deterministic bit-for-bit repeatability without database migrations (Alembic head remains 0011).
-
+- Post-QUAN-66 Commercial MVP & Analytical Governance Roadmap:
+  Following closure of QUAN-66, an end-to-end CISO journey gap assessment was performed (`docs/POST_QUAN_66_MVP_READINESS_ASSESSMENT.md`)
+  and reconciled into a 5-slice delivery roadmap (`docs/POST_QUAN_66_COMMERCIAL_MVP_ARCHITECTURE_PLAN.md`).
+  The roadmap establishes two parallel tracks: Track 1 (Commercial Interface: 67C Brand/Navigation -> 67A Profile/Budget -> 67B Board Report)
+  and Track 2 (Analytical Governance & Infrastructure: 67D Runtime Protection Provider -> 67E Analytical Provenance / ADR-022).
+  Formalizes three core architectural decisions: (1) Canonical analytical input serialization SHA-256 fingerprinting for simulation provenance,
+  (2) Extensible lock/rate-limiter provider abstraction with in-memory VPS implementation and stable 409/429 semantics, and (3) Strict two-tier field-edit governance
+  distinguishing pure financial planning constraints from operational scale inputs.

@@ -153,3 +153,11 @@ multi-person coordination.
 - [x] Security Hardening: `.env` file permissions set to 600, `.gitignore` entries comprehensive, `docker-compose.yml` DB credentials parameterized
 - [x] Git & Docs: `CLAUDE.md` push targets updated to reference `master` branch; archive bundles ignored
 
+## Post-QUAN-66 Commercial MVP & Analytical Governance Planning — ARCHITECTURALLY APPROVED
+- [x] Post-QUAN-66 MVP Readiness & Architecture Gap Assessment (`docs/POST_QUAN_66_MVP_READINESS_ASSESSMENT.md`)
+- [x] Commercial MVP + Analytical Governance Reconciled Architecture Plan (`docs/POST_QUAN_66_COMMERCIAL_MVP_ARCHITECTURE_PLAN.md`)
+- [ ] Slice 67C: Product Navigation & Brand Hygiene (Quantivis Brand, Subnav Stepper, Workspace Posture)
+- [ ] Slice 67A: Assessment Profile & Cyber Budget (Two-tier governance, budget headroom enabler)
+- [ ] Slice 67D: Runtime Protection (Provider Abstraction, concurrency mutex, rate limiter)
+- [ ] Slice 67E: Analytical Provenance & Versioning (ADR-022, input state fingerprint, schema migration 0012)
+- [ ] Slice 67B: Executive Report & Board Artifact (Print-first summary, loss curves, multi-table export)
