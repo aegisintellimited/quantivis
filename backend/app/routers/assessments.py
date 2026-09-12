@@ -98,6 +98,17 @@ from app.investment_analysis import (
     InvestmentAnalysisOut,
     evaluate_investment_analysis,
 )
+from app.config import settings
+from app.core.rate_limiter import (
+    RateLimiterProvider,
+    enforce_rate_limit,
+    get_rate_limiter_provider,
+)
+from app.core.simulation_lock import (
+    SimulationLockProvider,
+    acquire_simulation_lock_or_409,
+    get_simulation_lock_provider,
+)
 from app.prospective_cost import (
     ConflictingSourceClaimError,
     IncompleteCostDenominatorError,
@@ -319,6 +330,8 @@ def simulate(
     assessment_id: uuid.UUID,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    lock_provider: SimulationLockProvider = Depends(get_simulation_lock_provider),
+    rate_limiter: RateLimiterProvider = Depends(get_rate_limiter_provider),
 ):
     """QUAN-15 Phase 3: the literal enforcement point for ADR-006's
     Review Gate guarantee -- an assessment reaches quantivis_core only
@@ -326,25 +339,43 @@ def simulate(
     assessment.status == "approved". No request body: trials/seed are
     fixed (QUAN-15 decision 5), nothing to configure this phase.
     Re-running appends a new, independent SimulationRun row (Phase 2's
-    proven append-only behavior) rather than replacing the prior one."""
+    proven append-only behavior) rather than replacing the prior one.
+    QUAN-70: protected by atomic dual-dimension rate limiting (5/15)
+    and 60s monotonic ownership-safe simulation lock."""
     assessment = _load_assessment_for_user(assessment_id, user, db)
     _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.ADMINISTRATOR)
+
+    # 1. Enforce atomic dual-dimension rate limit (User 5/min, Org 15/min)
+    enforce_rate_limit(
+        limiter=rate_limiter,
+        keys=[
+            f"rl:user:{user.id}:sim",
+            f"rl:org:{assessment.organisation_id}:sim",
+        ],
+        limits=[
+            settings.rate_limit_persistent_user,
+            settings.rate_limit_persistent_org,
+        ],
+        window=settings.rate_limit_window_seconds,
+        endpoint_label=f"simulate:{assessment.id}",
+    )
+
+    # 2. Acquire exclusive assessment simulation lock (60s TTL)
+    lock_token = acquire_simulation_lock_or_409(lock_provider, assessment.id)
 
     try:
         simulation_run = run_and_persist_simulation(db, assessment.id)
     except AssessmentNotApprovedError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except SimulationEngineError as exc:
-        # Covers run_and_persist_simulation's own "assessment does not
-        # exist" check, unreachable via this endpoint specifically
-        # (_load_assessment_for_user already 404s first) but kept as a
-        # defensive catch-all for any other SimulationEngineError, same
-        # pattern as calibrate's CalibrationError handling.
         logger.exception("Simulation failed for assessment %s", assessment_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Simulation failed due to an unexpected error.",
         ) from exc
+    finally:
+        if lock_token is not None:
+            lock_provider.release_lock(assessment.id, lock_token)
 
     return build_simulation_run_out(db, simulation_run)
 
@@ -539,12 +570,31 @@ def evaluate_assessment_investment_analysis(
     payload: InvestmentAnalysisIn,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    rate_limiter: RateLimiterProvider = Depends(get_rate_limiter_provider),
 ):
     """QUAN-64: synthesizes prospective risk reduction (QUAN-62) and prospective
     candidate costs (QUAN-63) with actual budget headroom into an executive decision artifact.
-    Open to all assessment-authorised roles (RISK_ANALYST, CISO, EXECUTIVE, ADMINISTRATOR)."""
+    Open to all assessment-authorised roles (RISK_ANALYST, CISO, EXECUTIVE, ADMINISTRATOR).
+    QUAN-70: protected by independent What-If rate limiting (30/60); does NOT acquire
+    persistent simulation lock."""
     assessment = _load_assessment_for_user(assessment_id, user, db)
     _require_role(user, assessment.organisation_id, Role.RISK_ANALYST, Role.CISO, Role.EXECUTIVE, Role.ADMINISTRATOR)
+
+    # Enforce atomic dual-dimension rate limit for What-If (User 30/min, Org 60/min)
+    # What-If remains transient and independent; does not acquire persistent simulation lock.
+    enforce_rate_limit(
+        limiter=rate_limiter,
+        keys=[
+            f"rl:user:{user.id}:whatif",
+            f"rl:org:{assessment.organisation_id}:whatif",
+        ],
+        limits=[
+            settings.rate_limit_whatif_user,
+            settings.rate_limit_whatif_org,
+        ],
+        window=settings.rate_limit_window_seconds,
+        endpoint_label=f"investment_analysis:{assessment.id}",
+    )
 
     if assessment.status != "approved":
         raise HTTPException(
@@ -592,9 +642,15 @@ def evaluate_assessment_investment_analysis_v1(
     payload: InvestmentAnalysisIn,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    rate_limiter: RateLimiterProvider = Depends(get_rate_limiter_provider),
 ):
     """QUAN-64 v1 route alias matching canonical specification."""
     return evaluate_assessment_investment_analysis(
-        assessment_id=assessment_id, payload=payload, user=user, db=db
+        assessment_id=assessment_id,
+        payload=payload,
+        user=user,
+        db=db,
+        rate_limiter=rate_limiter,
     )
+
 

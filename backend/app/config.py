@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     engine_contract_version: str = "1.0.0"
     git_commit_sha: str = "unknown"
 
+    # Runtime Protection & Rate Limiting (QUAN-70)
+    simulation_lock_ttl_seconds: int = 60
+    rate_limit_persistent_user: int = 5
+    rate_limit_persistent_org: int = 15
+    rate_limit_whatif_user: int = 30
+    rate_limit_whatif_org: int = 60
+    rate_limit_window_seconds: int = 60
+    rate_limiting_enabled: bool = True
+    simulation_lock_enabled: bool = True
+
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=False)
 
     @property
