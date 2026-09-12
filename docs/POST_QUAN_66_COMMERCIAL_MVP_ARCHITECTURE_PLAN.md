@@ -1,113 +1,439 @@
 # QUANTIVIS — COMMERCIAL MVP + ANALYTICAL GOVERNANCE
-## Architecture Decomposition & Implementation Planning Report
+## Architecture Plan Reconciliation & Final Implementation Plan
 
-**Commit / Baseline**: [`f892c9c0c172eeadc444a7ad3bb632539360dc7c`](file:///home/oluleke/aeg8-portal)  
-**Readiness Status**: Passed all automated test suites (341 Backend Pytest, 58 Core Simulation Engine, 191 Frontend Vitest).  
-**Planning Mode**: **Strictly Investigation & Architecture Planning Only** (No production code modifications, no migrations created, no Linear issues created, no ADR files committed in this step).
-
----
-
-## 1. Current-State Assessment
-
-With the successful completion of **QUAN-66**, Quantivis possesses an empirically verified, mathematically sound analytical pipeline:
-- **Reference Model v1 & Golden Contract**: Authoritatively pinned across all 8 FAIR cyber risk scenarios (Data Breach, Ransomware Extortion, Ransomware Disruption, Cloud Outage, DDoS, BEC, Web Defacement, Insider IP Theft) with deterministic 10,000-trial Monte Carlo execution.
-- **Decision Engine & Investment Analysis**: Authoritative end-to-end evaluation of candidate security controls, probabilistic risk reduction ($\Delta\text{EAL}$), net investment required, Modelled Net Benefit, Cost Effectiveness, and Prospective Budget Headroom (with strict unconstrained negative preservation and mathematical hygiene).
-
-### Existing Gaps to Commercial Readiness
-1. **Unpopulated Profile & Budget Fields**: The [`Assessment`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L37-L79) entity already contains database columns for organizational context and cyber budget ([`annual_cyber_budget`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L63), [`annual_revenue`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L51), [`avg_revenue_per_day`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L61), [`max_tolerable_outage_hours`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L62), [`industry`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L49), [`country`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L50), [`employees`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L52)), but there are zero API endpoints or UI forms to inspect or update them. As a result, budget headroom calculations on [`AssessmentInvestmentAnalysisPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentInvestmentAnalysis.tsx#L40-L130) default to 0.
-2. **Missing Executive / Board Deliverable**: Board members and CFOs cannot review risk posture and programme ROI without logging in and clicking through multiple reactive UI screens. There is no dedicated one-page executive board report or printable artifact.
-3. **Product Navigation & Brand Inconsistencies**: The shell still brandishes `AEG-8` instead of `Quantivis` in [`AppShell.tsx`](file:///home/oluleke/aeg8-portal/frontend/src/components/AppShell.tsx#L59-L87), the sidebar links (`Assessment`, `Results`, `History`, `Settings`) are hardcoded as disabled (`enabled: false`), and [`DashboardPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/Dashboard.tsx#L58-L65) still displays a stale placeholder card for "Milestone 1".
-4. **Runtime Exposure (Monte Carlo Concurrency)**: The 10,000-trial simulations triggered via [`simulate`](file:///home/oluleke/aeg8-portal/backend/app/routers/assessments.py#L317-L350) and [`investment-analysis`](file:///home/oluleke/aeg8-portal/backend/app/routers/assessments.py#L536) execute synchronously in the FastAPI worker thread (~2–3s execution time). There is no in-process lock or rate-limiting guard, leaving the engine vulnerable to duplicate clicks or CPU exhaustion.
-5. **Dormant Provenance Record**: In [`SimulationRun`](file:///home/oluleke/aeg8-portal/backend/app/simulation_models.py#L29-L60), the [`engine_version`](file:///home/oluleke/aeg8-portal/backend/app/simulation_models.py#L39) column is hardcoded to `None` upon persistence in [`run_and_persist_simulation`](file:///home/oluleke/aeg8-portal/backend/app/simulation_engine.py#L129). Historical runs have no explicit fingerprint binding them to the git commit, golden contract version, or input state.
+**Target Commit / Baseline**: [`91b3e2e`](file:///home/oluleke/aeg8-portal) (Master)  
+**Readiness Verification**: All test suites fully green (341 Backend Pytest, 58 Quantivis Core Simulation Tests, 191 Frontend Vitest).  
+**Execution Directives**: Strictly Architecture Planning & Reconciliation Only. Zero production code modified, zero migrations executed, zero Linear issues created, zero ADR files committed in this step.
 
 ---
 
-## 2. Recommended Slice Decomposition (67A through 67E)
+## 1. Revised Slice Decomposition
+
+The five candidate slices are refined to cleanly separate commercial interface deliverables from analytical governance and runtime infrastructure:
 
 ```mermaid
 flowchart TD
-    subgraph Core MVP Delivery
+    subgraph Track1 ["Track 1: Commercial Interface & Experience"]
         67C["Slice 67C: Product Navigation & Brand Hygiene"]
         67A["Slice 67A: Assessment Profile & Cyber Budget"]
-        67D["Slice 67D: Runtime Protection (Rate Limit & Mutex)"]
         67B["Slice 67B: Executive Report / Board Artifact"]
     end
-    subgraph Analytical Governance
+
+    subgraph Track2 ["Track 2: Analytical Governance & Runtime Protection"]
+        67D["Slice 67D: Runtime Protection (Provider Abstraction)"]
         67E["Slice 67E: Analytical Provenance & Versioning (ADR-022)"]
     end
 
     67C --> 67A
     67A --> 67B
     67D --> 67B
-    67E -.-> 67B
+    67E --> 67B
 ```
 
-- **67A — Assessment Profile & Cyber Budget**: Expose and persist organizational profile attributes and cyber budget via authenticated `PATCH /api/assessments/{id}` and an intuitive Assessment Settings / Profile drawer, seamlessly feeding the investment analysis budget headroom calculation without disturbing calibration status.
-- **67B — Executive Report / Board Artifact**: Implement an executive-ready, print-first CSS view (`/assessments/:id/executive-summary`) presenting executive loss curves, residual vs. inherent exposure, top 3 risks, and capital allocation recommendations, paired with a CSV/JSON data download endpoint.
-- **67C — Product Navigation & Brand Hygiene**: Unify branding to **Quantivis**, activate context-aware sidebar navigation, implement an in-assessment stepper/subnav, and replace the obsolete Dashboard "Milestone 1" placeholder with active assessment posture metrics.
-- **67D — Runtime Protection**: Implement an in-memory assessment lock (preventing parallel overlapping simulation runs per assessment) and a token-bucket/rate-limiter per user/org, coupled with frontend loading states to prevent double-submits, completely eliminating worker starvation without adding Celery or Redis.
-- **67E — Analytical Provenance & Versioning (ADR-022)**: Establish an immutable provenance envelope on [`SimulationRun`](file:///home/oluleke/aeg8-portal/backend/app/simulation_models.py#L29-L60) (`engine_version`, `git_commit_sha`, `contract_version`, `input_state_fingerprint`) guaranteeing reproducible audit trails without invalidating pre-existing runs.
+- **Slice 67A — Assessment Profile & Cyber Budget**: Exposes organizational profile attributes and cyber budget via authenticated `PATCH /api/assessments/{id}` and an Assessment Profile drawer. Implements strict two-tier field governance separating pure financial constraints from operational scale inputs.
+- **Slice 67B — Executive Report / Board Artifact**: Introduces an executive-ready, print-first CSS deliverable (`/assessments/:id/executive-summary`) presenting executive loss curves, residual vs. inherent exposure, top 3 risks, and capital allocation recommendations, paired with an authoritative multi-table CSV/JSON data download endpoint.
+- **Slice 67C — Product Navigation & Brand Hygiene**: Unifies branding to **Quantivis** across all UI surfaces, activates context-aware navigation, implements an in-assessment subnav stepper, and replaces the obsolete Dashboard "Milestone 1" placeholder card with an active workspace posture summary.
+- **Slice 67D — Runtime Protection**: Establishes an extensible runtime protection boundary (abstract lock and rate-limiter provider interfaces) with a lightweight, thread-safe in-memory provider for current standalone VPS deployment, full timeout/TTL crash recovery, and stable HTTP 409/429 error semantics.
+- **Slice 67E — Analytical Provenance & Versioning (ADR-022)**: Formalizes ADR-022, introducing a thin additive database migration (`0012_simulation_provenance.py`) and a quad-component provenance envelope (`engine_version`, `git_commit_sha`, `contract_version`, `input_state_fingerprint`) derived from the canonical serialization of the final analytical input payload fed directly to `quantivis_core`.
 
 ---
 
-## 3. Dependency Graph
+## 2. Revised Dependency Graph
 
-| Slice | Direct Prerequisites | Hard Blocks | Downstream Enablers |
+```
+67C (Brand & Nav) ─────────┐
+                           ▼
+                    67A (Profile & Budget) ─────┐
+                                                ▼
+67D (Runtime Protection) ─────────────────────► 67B (Executive Board Report)
+                                                ▲
+67E (Provenance / ADR-022) ─────────────────────┘
+```
+
+| Slice | Hard Pre-requisites | Non-Blocking Concurrency | Downstream Enablers |
 | :--- | :--- | :--- | :--- |
-| **67C (Navigation & Brand)** | None (Master baseline) | None | Unlocks seamless discovery of 67A, 67B, and existing pages |
-| **67A (Profile & Budget)** | 67C (Navigation into assessment context) | None | Supplies real `annual_cyber_budget` to 67B and What-If |
-| **67D (Runtime Protection)** | None (Master baseline) | None | Prevents race conditions during 67B exports or rapid reruns |
-| **67E (Provenance / ADR-022)**| None (Master baseline) | None | Enriches 67B export metadata with audit fingerprints |
-| **67B (Executive Report)** | 67A (Profile/Budget data), 67C (Subnav/Route) | None | Commercial customer-facing capstone |
+| **67C** | Master baseline (`91b3e2e`) | Can run parallel to 67D and 67E | Unlocks contextual routes for 67A and 67B |
+| **67D** | Master baseline (`91b3e2e`) | Can run parallel to 67C and 67A | Protects Monte Carlo execution in 67B and What-If |
+| **67A** | 67C (Navigation subnav) | Can run parallel to 67D and 67E | Supplies real `annual_cyber_budget` to 67B & What-If |
+| **67E** | Master baseline (`91b3e2e`) | Can run parallel to 67C, 67A, 67D | Injects cryptographic provenance into 67B exports |
+| **67B** | 67A, 67C, 67D, 67E | Culminating commercial artifact | Commercial deliverable for board presentations |
 
 ---
 
-## 4. Architecture for Each Slice
+## 3. Final Architecture for 67A–67E
 
-### 4.1. Slice 67A: Assessment Profile & Cyber Budget
-- **Domain Logic**: Business impact and organizational profile fields are attributes of [`Assessment`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L37-L79). Because calibration math (`calibrate_assessment`) in [`quantivis_core`](file:///home/oluleke/aeg8-portal/quantivis_core) depends *strictly* on control answers and knowledge base rules (not on annual budget or employee count), modifying profile or budget fields **does not invalidate calibration or review gate approval**.
-- **Execution**: Updates to these fields do not transition `status` back to `draft`. Budget changes immediately reflect in the dynamic calculation of Remaining Budget Headroom in [`POST /api/assessments/{id}/investment-analysis`](file:///home/oluleke/aeg8-portal/backend/app/routers/assessments.py#L536).
+### 3.1. Slice 67A: Assessment Profile & Cyber Budget
+- **Domain Separation**: Segregates assessment attributes into pure financial planning constraints (`annual_cyber_budget`) and operational scale inputs (`annual_revenue`, `avg_revenue_per_day`, `max_tolerable_outage_hours`, `customer_count`, `employees`, etc.).
+- **Calibration Isolation**: Preserves the mathematical boundary that FAIR calibration in [`calibration_engine.py`](file:///home/oluleke/aeg8-portal/backend/app/calibration_engine.py#L117) operates strictly on control maturity answers and Knowledge Base mapping rules. Updating `annual_cyber_budget` dynamically recalculates Remaining Budget Headroom and Prospective Budget Surplus/Deficit in [`investment_analysis.py`](file:///home/oluleke/aeg8-portal/backend/app/investment_analysis.py#L190) without disturbing calibration status or invalidating approved reviews.
+- **Scale Immutability**: Operational scale fields cannot be silently mutated on an approved assessment. Modifying operational metrics post-approval requires explicit administrative confirmation and audit logging.
 
-### 4.2. Slice 67B: Executive Report / Board Artifact
-- **Zero-Dependency Print Architecture**: Instead of introducing heavyweight backend PDF rendering libraries (e.g., WeasyPrint, Playwright, or Cairo/Pango system binaries which introduce Docker bloat, font mismatches, and rendering latency), the report is implemented as a dedicated React route: `/assessments/:id/executive-summary`.
-- **High-Fidelity Output**: The page uses specialized print CSS (`@media print` rules, `@page { size: A4 landscape; margin: 12mm; }`, `break-inside: avoid`), automatically stripping sidebars, navbars, and interactive triggers, rendering vector SVG charts and high-contrast typography. The native browser print dialog (`window.print()`) produces flawless, vector-sharp PDFs.
-- **Direct Data Export**: A lightweight backend endpoint (`GET /api/assessments/{id}/export?format=csv|json`) streams the authoritative simulation run percentiles, scenario attributions, and programme value numbers directly for corporate finance modeling.
+### 3.2. Slice 67B: Executive Report / Board Artifact
+- **Zero-Bloat Browser Print Engine**: Avoids heavyweight server-side PDF libraries (WeasyPrint, Playwright, Chromium binaries) that cause Docker container bloat (>500MB), font substitution bugs, and layout drift.
+- **Dedicated Print Route**: Employs `/assessments/:id/executive-summary` with print-specific Tailwind CSS utilities (`@media print`, `@page { size: A4 landscape; margin: 12mm; }`, `break-inside: avoid`). Clicking "Print / Save as PDF" invokes `window.print()`, generating high-contrast vector PDFs.
+- **Authoritative Data Stream**: Provides `GET /api/assessments/{id}/export?format=csv|json` streaming executive loss statistics, scenario attributions, and provenance hashes directly from authoritative backend services.
 
-### 4.3. Slice 67C: Product Navigation & Brand Hygiene
-- **Branding**: Global replace of `AEG-8` with `Quantivis` in [`AppShell.tsx`](file:///home/oluleke/aeg8-portal/frontend/src/components/AppShell.tsx), header components, page document titles, and metadata.
-- **Context-Aware Navigation**:
-  - Global Sidebar: Active links for "Dashboard" and "Assessments".
-  - In-Assessment Context Stepper / Subnav: When on any `/assessments/:id/*` route, a top subnav bar provides frictionless traversal across:
-    1. `Profile & Budget` (67A)
-    2. `Questionnaire` ([`AssessmentQuestionnairePage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentQuestionnaire.tsx))
-    3. `Review Gate` ([`AssessmentReviewPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentReview.tsx))
-    4. `Results & Value` ([`AssessmentResultsPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentResults.tsx))
-    5. `Investments` ([`AssessmentInvestmentsPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentInvestments.tsx))
-    6. `What-If Analysis` ([`AssessmentInvestmentAnalysisPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentInvestmentAnalysis.tsx))
-    7. `Executive Report` (67B)
-- **Dashboard Cleanup**: Retire the stale "Milestone 1" banner; introduce a clean "Active Workspace" posture summary highlighting total assessments, latest simulated EAL, and quick actions.
+### 3.3. Slice 67C: Product Navigation & Brand Hygiene
+- **Brand Unification**: Replaces `AEG-8` with `Quantivis` across [`AppShell.tsx`](file:///home/oluleke/aeg8-portal/frontend/src/components/AppShell.tsx), header banners, metadata, and browser document titles.
+- **In-Assessment Stepper**: Implements [`AssessmentSubNav.tsx`](file:///home/oluleke/aeg8-portal/frontend/src/components/AssessmentSubNav.tsx) rendering an accessible, status-aware tab bar across all `/assessments/:id/*` views:
+  `Profile & Budget` $\rightarrow$ `Questionnaire` $\rightarrow$ `Review Gate` $\rightarrow$ `Results & Value` $\rightarrow$ `Investments` $\rightarrow$ `What-If Analysis` $\rightarrow$ `Executive Report`.
+- **Dashboard Workspace Overhaul**: Removes the stale "Milestone 1" placeholder from [`Dashboard.tsx`](file:///home/oluleke/aeg8-portal/frontend/src/pages/Dashboard.tsx#L58-L65); renders an active workspace overview summarizing organization risk metrics and assessment progress.
 
-### 4.4. Slice 67D: Runtime Protection
-- **In-Memory Mutex Lock**: An asynchronous lock registry keyed by `assessment_id` in Python (`app/services/concurrency.py`). If a simulation (`/simulate` or `/investment-analysis`) is currently in-flight for an assessment, concurrent requests immediately receive `HTTP 409 Conflict` with a clear payload: `{"detail": "A simulation is currently in progress for this assessment. Please wait."}`.
-- **Rate-Limiting (Token Bucket)**: An in-process rate limiter (or `slowapi` in-memory backend) limiting simulation triggers to 5 requests per minute per user/IP, responding with `HTTP 429 Too Many Requests` if exceeded.
-- **Frontend Mutation Guard**: Submit buttons in [`SimulationTriggerPanel`](file:///home/oluleke/aeg8-portal/frontend/src/components/SimulationTriggerPanel.tsx) and [`AssessmentInvestmentAnalysisPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentInvestmentAnalysis.tsx) are immediately disabled upon click, displaying an animated spinner and active message ("Simulating 10,000 trials...").
+### 3.4. Slice 67D: Runtime Protection (Provider Abstraction)
+- **Extensible Architecture**: Introduces abstract `SimulationLockProvider` and `RateLimiterProvider` interfaces located in `app/runtime_protection/`.
+- **MVP Implementation**: Uses a robust in-memory provider (`InMemorySimulationLockProvider` and `InMemoryTokenBucketLimiter`) with monotonic millisecond clocks, per-lock TTLs (30 seconds) for automatic crash recovery, and thread-safe operations.
+- **Future-Proofing**: Clean dependency injection allows swapping to `RedisSimulationLockProvider` and `RedisTokenBucketLimiter` when scaling to multiple workers or Kubernetes pods without altering router logic or API schemas.
+- **HTTP Semantics**: Guarantees deterministic `HTTP 409 Conflict` (when a simulation is currently active for the target assessment) and `HTTP 429 Too Many Requests` (when user/organization rate limits are exceeded, with standard `Retry-After` headers).
 
-### 4.5. Slice 67E: Analytical Provenance & Versioning (ADR-022)
-- **Immutable Provenance Stamp**: When [`run_and_persist_simulation`](file:///home/oluleke/aeg8-portal/backend/app/simulation_engine.py#L122-L144) commits a [`SimulationRun`](file:///home/oluleke/aeg8-portal/backend/app/simulation_models.py#L29-L60), it writes:
-  - `engine_version`: `"1.0.0"` (from `quantivis_core.__version__`).
-  - `knowledge_base_version_id`: pinned version UUID from [`Assessment`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L42).
-  - `git_commit_sha`: build commit SHA (read from environment variable or `.git-sha` manifest).
-  - `input_state_fingerprint`: SHA-256 digest of canonicalized sorted input tuples `[(control_code, maturity_level), ...]`, random seed, trial count, and correlation flag.
-- **Backward Compatibility**: Existing database records where `engine_version is NULL` are preserved as legacy runs. No historical rows are deleted or invalidated.
+### 3.5. Slice 67E: Analytical Provenance & Versioning (ADR-022)
+- **Comprehensive Final Input State Hashing**: Rather than hashing raw questionnaires, the engine extracts a canonical dictionary of the **final analytical state** consumed directly by [`run_simulation`](file:///home/oluleke/aeg8-portal/backend/quantivis_core/simulation.py#L26) (calibrated scenarios, baseline scenarios, cascade uplifts, correlation coefficients, FX rates, random seed, and trial count).
+- **Additive Database Schema**: Implements migration `0012_simulation_provenance.py` adding `git_commit_sha`, `contract_version`, and `input_state_fingerprint` to [`simulation_runs`](file:///home/oluleke/aeg8-portal/backend/app/simulation_models.py#L29-L60) as nullable columns, maintaining total backward compatibility.
+- **What-If Transience**: Ephemeral prospective evaluations return the provenance envelope in the API response payload without persisting to the database.
 
 ---
 
-## 5. API Changes
+## 4. Exact Provenance Model (Correction 1)
 
-### 5.1. Slice 67A (Profile & Cyber Budget)
+### 4.1. Investigation of the Real Execution Path
+Tracing the execution in [`run_and_persist_simulation`](file:///home/oluleke/aeg8-portal/backend/app/simulation_engine.py#L53-L144) demonstrates that [`quantivis_core.simulation.run_simulation`](file:///home/oluleke/aeg8-portal/backend/quantivis_core/simulation.py#L26) consumes:
+1. **Calibrated Scenarios**: Extracted via [`load_simulation_inputs`](file:///home/oluleke/aeg8-portal/backend/app/simulation_adapter.py#L226) from [`CalibratedScenario`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L160) (incorporating control maturity answers, applied FAIR rules, and manual edits from [`calibration_edit_log`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L218)).
+2. **Baseline Scenarios**: Extracted via [`load_baseline_simulation_inputs`](file:///home/oluleke/aeg8-portal/backend/app/simulation_adapter.py#L303) from [`RiskModel`](file:///home/oluleke/aeg8-portal/backend/app/knowledge_models.py#L47) for the pinned [`KnowledgeBaseVersion`](file:///home/oluleke/aeg8-portal/backend/app/knowledge_models.py#L26).
+3. **Cascade Rules**: Extracted from [`CalibratedCascadeRule`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L173) and [`CascadeRuleDefault`](file:///home/oluleke/aeg8-portal/backend/app/knowledge_models.py#L82).
+4. **Correlation Matrices**: Extracted from [`CalibratedCorrelation`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L180) and [`CorrelationDefault`](file:///home/oluleke/aeg8-portal/backend/app/knowledge_models.py#L96).
+5. **Foreign Exchange Parameters**: `fx_min`, `fx_ml`, `fx_max`, `base_fx` from the pinned [`KnowledgeBaseVersion`](file:///home/oluleke/aeg8-portal/backend/app/knowledge_models.py#L26).
+6. **Simulation Controls**: `n_trials=10000`, `seed=42`, `correlated=True`, `reg_multiplier=1.0`, `stress_multiplier=1.0`.
+
+Hashing only the raw control-response list is insufficient: it ignores manual analyst adjustments in the Review Gate, cascade adjustments, correlation overrides, baseline definitions, and FX parameters.
+
+### 4.2. Canonical Representation of the Final Analytical Input State
+The input state fingerprint is computed immediately prior to executing `run_simulation()` by serializing the exact parameters passed into the engine into a canonical dictionary structure:
+
+```python
+canonical_input_payload = {
+    "simulation_config": {
+        "trials": 10000,
+        "seed": 42,
+        "correlated": True,
+        "reg_multiplier": 1.0,
+        "stress_multiplier": 1.0,
+    },
+    "fx_parameters": {
+        "fx_min": round(fx_min, 6),
+        "fx_ml": round(fx_ml, 6),
+        "fx_max": round(fx_max, 6),
+        "base_fx": round(base_fx, 6),
+    },
+    "calibrated_scenarios": [
+        {
+            "code": s.code,
+            "sequence_number": s.sequence_number,
+            "tef_min": round(s.tef_min, 6),
+            "tef_ml": round(s.tef_ml, 6),
+            "tef_max": round(s.tef_max, 6),
+            "vulnerability": round(s.vulnerability, 6),
+            "primary_loss_min": round(s.primary_loss_min, 6),
+            "primary_loss_ml": round(s.primary_loss_ml, 6),
+            "primary_loss_max": round(s.primary_loss_max, 6),
+            "fx_share": round(s.fx_share, 6),
+            "secondary_probability": round(s.secondary_probability, 6),
+            "secondary_loss_min": round(s.secondary_loss_min, 6),
+            "secondary_loss_ml": round(s.secondary_loss_ml, 6),
+            "secondary_loss_max": round(s.secondary_loss_max, 6),
+        }
+        for s in sorted(calibrated_inputs["scenarios"], key=lambda x: x.sequence_number)
+    ],
+    "baseline_scenarios": [
+        {
+            "code": s.code,
+            "sequence_number": s.sequence_number,
+            "tef_min": round(s.tef_min, 6),
+            "tef_ml": round(s.tef_ml, 6),
+            "tef_max": round(s.tef_max, 6),
+            "vulnerability": round(s.vulnerability, 6),
+            "primary_loss_min": round(s.primary_loss_min, 6),
+            "primary_loss_ml": round(s.primary_loss_ml, 6),
+            "primary_loss_max": round(s.primary_loss_max, 6),
+            "fx_share": round(s.fx_share, 6),
+            "secondary_probability": round(s.secondary_probability, 6),
+            "secondary_loss_min": round(s.secondary_loss_min, 6),
+            "secondary_loss_ml": round(s.secondary_loss_ml, 6),
+            "secondary_loss_max": round(s.secondary_loss_max, 6),
+        }
+        for s in sorted(baseline_inputs["scenarios"], key=lambda x: x.sequence_number)
+    ],
+    "calibrated_cascade_rules": [
+        {
+            "trigger": r.trigger_code,
+            "affected": r.affected_code,
+            "uplift": round(r.uplift, 6),
+            "seq": r.sequence_number,
+        }
+        for r in sorted(calibrated_inputs["cascade_rules"], key=lambda x: x.sequence_number)
+    ],
+    "baseline_cascade_rules": [
+        {
+            "trigger": r.trigger_code,
+            "affected": r.affected_code,
+            "uplift": round(r.uplift, 6),
+            "seq": r.sequence_number,
+        }
+        for r in sorted(baseline_inputs["cascade_rules"], key=lambda x: x.sequence_number)
+    ],
+    "correlation_matrix": [
+        [round(float(val), 6) for val in row]
+        for row in calibrated_inputs["correlation_matrix"]
+    ],
+}
+```
+
+- **Hashing Protocol**: The dictionary is serialized to JSON with `sort_keys=True, separators=(',', ':')` and hashed using `hashlib.sha256(canonical_bytes).hexdigest()`.
+- **Properties**: 
+  - Produces an exact 64-character hexadecimal digest (`input_state_fingerprint`).
+  - Does NOT persist 10,000 raw simulation samples.
+  - Guarantees that any variation in calibration rules, baselines, manual edits, or simulation arguments alters the fingerprint.
+
+---
+
+## 5. Exact Versioning Model (Correction 1)
+
+### 5.1. Definition and Relationships of Versioning Entities
+
+```
+┌───────────────────────────────────────────────────────────────────────────────────┐
+│                           QUANTIVIS PROVENANCE ENVELOPE                           │
+├──────────────────────────┬────────────────────────────────────────────────────────┤
+│ Entity                   │ Meaning & Scope                                        │
+├──────────────────────────┼────────────────────────────────────────────────────────┤
+│ engine_version           │ Semantic package version of quantivis_core (e.g. 1.0.0)│
+│ git_commit_sha           │ Exact git commit hash of deployed backend build        │
+│ contract_version         │ Golden regression contract version (e.g. v1.0)         │
+│ kb_version               │ Semantic release name of pinned Knowledge Base data    │
+│ input_state_fingerprint  │ SHA-256 hash of canonical final analytical inputs      │
+└──────────────────────────┴────────────────────────────────────────────────────────┘
+```
+
+1. **`engine_version`** (Code Logic Version):
+   - **Definition**: The version of the numerical Monte Carlo engine (`quantivis_core.__version__`, starting at `"1.0.0"`).
+   - **Scope**: Identifies the code algorithms (e.g., PERT sampling formulas, correlation shock application, matrix cholesky decomposition).
+2. **`git_commit_sha`** (Source Tree Provenance):
+   - **Definition**: The full 40-character (or 7-character short) git commit hash of the build artifact (injected via `GIT_COMMIT_SHA` environment variable or build manifest).
+   - **Scope**: Direct technical audit trail to the source repository.
+3. **`contract_version`** (Methodology & Regression Contract):
+   - **Definition**: Architectural specification binding the execution to a formal golden regression contract.
+   - **Scope**: `"v1.0"` refers to the 8 canonical Reference Model scenarios and numerical identity tolerances (`rel=1e-5`) codified in ADR-020 and ADR-021.
+4. **`kb_version`** (Domain Knowledge Data Version):
+   - **Definition**: Pinned UUID and semantic string (`knowledge_base_versions.version`, e.g., `"1.0.0"`).
+   - **Scope**: Encompasses FAIR mapping rules, default baselines, default correlations, and FX assumptions.
+5. **`model_version` / Methodology Framework**:
+   - Resolved as the formal coupling of `contract_version` (`v1.0`) and `kb_version` (`1.0.0`). To avoid unnecessary abstraction layers, Quantivis Reference Model v1 is formally defined by this pair.
+
+### 5.2. Exposure & Persistence Matrix
+
+| Provenance Component | Database Persistence | API Exposure | Executive Report Exposure | Internal Log Only |
+| :--- | :--- | :--- | :--- | :--- |
+| **`engine_version`** | `simulation_runs.engine_version` (`VARCHAR(50)`) | Yes (`SimulationRunOut`) | Yes (Header / Footer) | No |
+| **`git_commit_sha`** | `simulation_runs.git_commit_sha` (`VARCHAR(40)`) | Yes (`SimulationRunOut`) | Yes (Short 7-char hash) | No |
+| **`contract_version`** | `simulation_runs.contract_version` (`VARCHAR(20)`)| Yes (`SimulationRunOut`) | Yes (Audit badge) | No |
+| **`kb_version_id`** | `simulation_runs.knowledge_base_version_id` (`UUID`) | Yes (`SimulationRunOut`) | Yes (Release label) | No |
+| **`input_state_fingerprint`**| `simulation_runs.input_state_fingerprint` (`VARCHAR(64)`)| Yes (`SimulationRunOut`) | Yes (Verification badge)| No |
+
+---
+
+## 6. Runtime Protection Abstraction (Correction 2)
+
+### 6.1. Architecture & Provider Interfaces
+To prevent locking Quantivis into a single-process architecture while maintaining simplicity for today's deployment, runtime protection is structured behind two abstract protocols in `app/runtime_protection/base.py`:
+
+```python
+from typing import Protocol
+import uuid
+
+class SimulationLockProvider(Protocol):
+    """Abstract interface for assessment-level simulation execution locks."""
+    async def acquire_lock(self, assessment_id: uuid.UUID, ttl_seconds: float = 30.0) -> bool:
+        """Attempt to acquire an exclusive execution lock for assessment_id."""
+        ...
+
+    async def release_lock(self, assessment_id: uuid.UUID) -> None:
+        """Release the execution lock for assessment_id."""
+        ...
+
+    async def is_locked(self, assessment_id: uuid.UUID) -> bool:
+        """Check if assessment_id currently has an active, unexpired lock."""
+        ...
+
+
+class RateLimiterProvider(Protocol):
+    """Abstract interface for request throttling across users and organisations."""
+    async def check_rate_limit(
+        self, key: str, max_requests: int, window_seconds: float
+    ) -> tuple[bool, int, float]:
+        """
+        Check rate limit for key.
+        Returns: (is_allowed, remaining_quota, retry_after_seconds)
+        """
+        ...
+```
+
+### 6.2. In-Memory Implementation (Current VPS Deployment)
+- **`InMemorySimulationLockProvider`**:
+  - Maintains an in-memory dictionary mapping `assessment_id` to `(worker_thread_id, expiration_timestamp)`.
+  - Uses `time.monotonic()` to guarantee immunity to system wall-clock adjustments.
+  - Thread-safe via `asyncio.Lock`.
+- **`InMemoryTokenBucketLimiter`**:
+  - Sliding-window / token-bucket counter per `org_id` and `user_id`.
+  - Configured default: 5 simulation evaluations per minute per user/organization.
+
+### 6.3. Crash Resilience & Lock TTL
+- **Worker Crash Safety**: Every lock acquisition requires an explicit `ttl_seconds` (default: 30.0s). If an unhandled worker crash or thread termination occurs while holding a lock, subsequent calls to `acquire_lock` evaluate `time.monotonic() >= expiration_timestamp`. An expired lock is treated as automatically released.
+- **Context Manager**: Routers acquire the lock via an asynchronous context manager ensuring release in a `finally` block:
+
+```python
+@asynccontextmanager
+async def simulation_runtime_guard(
+    assessment_id: uuid.UUID,
+    user_id: uuid.UUID,
+    org_id: uuid.UUID,
+    lock_provider: SimulationLockProvider,
+    rate_limiter: RateLimiterProvider,
+):
+    # 1. Rate limiting check (user/org level)
+    allowed, remaining, retry_after = await rate_limiter.check_rate_limit(
+        key=f"sim_rate:{org_id}:{user_id}", max_requests=5, window_seconds=60.0
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Simulation rate limit exceeded. Retry in {int(retry_after)} seconds.",
+            headers={"Retry-After": str(int(retry_after))},
+        )
+
+    # 2. Concurrency lock check (assessment level)
+    acquired = await lock_provider.acquire_lock(assessment_id, ttl_seconds=30.0)
+    if not acquired:
+        raise HTTPException(
+            status_code=409,
+            detail="A simulation is currently in progress for this assessment. Please wait.",
+        )
+    try:
+        yield
+    finally:
+        await lock_provider.release_lock(assessment_id)
+```
+
+### 6.4. Protection Policy: `/simulate` vs. `/investment-analysis`
+- **`POST /api/assessments/{id}/simulate`**:
+  - Mutating, persistent operation that appends to `simulation_runs`.
+  - Enforces **Exclusive Assessment Lock** (HTTP 409 if duplicate simulation triggered).
+  - Enforces User/Org Rate Limiting (HTTP 429).
+- **`POST /api/assessments/{id}/investment-analysis`** (What-If):
+  - Read-only, transient counterfactual computation.
+  - Does NOT take an exclusive lock on the assessment (multiple analysts can explore independent What-If scenarios simultaneously).
+  - Enforces **User/Org Rate Limiting** (HTTP 429) to prevent CPU starvation on FastAPI worker pools.
+
+### 6.5. Future Distributed Path
+When Quantivis scales to multiple FastAPI containers behind a load balancer:
+- Replace `InMemorySimulationLockProvider` with `RedisSimulationLockProvider` (using standard `SET key token NX PX 30000` and atomic Lua release scripts).
+- Replace `InMemoryTokenBucketLimiter` with Redis token bucket.
+- **Zero router changes, zero API contract changes, zero frontend changes**.
+
+---
+
+## 7. Post-Approval Field-Edit Governance (Correction 3)
+
+### 7.1. Systematic Inventory of Assessment Fields
+
+Every field on [`Assessment`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L37-L79) is mapped below against its analytical consumption across Quantivis services:
+
+| Field Name | Category | Calibration Input? | Simulation Input? | Programme Value Input? | Investment Analysis Input? | Informational Only? |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **`annual_cyber_budget`** | **Group A (Financial)** | No | No | No | **Yes** (Budget Headroom) | No |
+| **`annual_revenue`** | **Group B (Scale Metric)** | No (v1) | No (v1) | No (v1) | No (v1) | Yes (v1) / Future Scale |
+| **`avg_revenue_per_day`** | **Group B (Scale Metric)** | No (v1) | No (v1) | No (v1) | No (v1) | Yes (v1) / Future BI |
+| **`max_tolerable_outage_hours`** | **Group B (Scale Metric)** | No (v1) | No (v1) | No (v1) | No (v1) | Yes (v1) / Future BI |
+| **`customer_count`** | **Group B (Scale Metric)** | No (v1) | No (v1) | No (v1) | No (v1) | Yes (v1) / Future Breach |
+| **`employees`** | **Group B (Scale Metric)** | No (v1) | No (v1) | No (v1) | No (v1) | Yes (v1) / Future Scale |
+| **`industry`** | **Group C (Context Metadata)**| No | No | No | No | Yes |
+| **`country`** | **Group C (Context Metadata)**| No | No | No | No | Yes |
+| **`business_units`** | **Group C (Context Metadata)**| No | No | No | No | Yes |
+| **`cloud_providers`** | **Group C (Context Metadata)**| No | No | No | No | Yes |
+| **`critical_applications`** | **Group C (Context Metadata)**| No | No | No | No | Yes |
+| **`critical_third_parties`** | **Group C (Context Metadata)**| No | No | No | No | Yes |
+| **`regulatory_frameworks`** | **Group C (Context Metadata)**| No | No | No | No | Yes |
+
+### 7.2. Field-Level Governance & Edit Rules
+
+```
+Field Edit Governance Lifecycle:
+┌────────────────────────────────────────────────────────────────────────┐
+│ Group A: Pure Financial Planning Constraint (annual_cyber_budget)      │
+│  - Freely editable in ALL states (draft, calibrated, approved).        │
+│  - Never resets Review Gate; never invalidates simulations.            │
+│  - Changes audit-logged to Assessment.updated_at.                      │
+├────────────────────────────────────────────────────────────────────────┤
+│ Group B: Operational Scale Metrics (revenue, outage hours, employees)  │
+│  - Freely editable in draft.                                           │
+│  - Editable in calibrated / in_review (retains calibration in v1).     │
+│  - Once APPROVED: LOCKED by default. Modification requires explicit    │
+│    CISO/Administrator action; records audit entry and flags assessment │
+│    metadata without silently changing the approved operational profile.│
+├────────────────────────────────────────────────────────────────────────┤
+│ Group C: Contextual Profile Metadata (industry, country, vendors)      │
+│  - Editable in draft, calibrated, in_review, approved.                 │
+│  - Pure context; does not affect analytical calculations.              │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+#### Detailed Rule Matrix:
+1. **`annual_cyber_budget` (Group A)**:
+   - *Editable before calibration?* Yes.
+   - *Editable after calibration?* Yes.
+   - *Editable after approval?* Yes.
+   - *Does editing require recalibration?* **No.** Calibration models threat frequency and vulnerability from control maturity; it is independent of budget constraints.
+   - *Does editing require re-review?* **No.**
+   - *Does editing invalidate existing simulations?* **No.**
+   - *Does editing require a new assessment?* **No.**
+   - *Audit logging*: Logged with timestamp and updating user ID.
+
+2. **Operational Scale Metrics (Group B: `annual_revenue`, `avg_revenue_per_day`, `max_tolerable_outage_hours`, `customer_count`, `employees`)**:
+   - *Editable before calibration?* Yes.
+   - *Editable after calibration?* Yes.
+   - *Editable after approval?* **Restricted / Requires Warning.** While Reference Model v1 does not scale parameters from these fields today, allowing silent alteration of organizational scale on an approved assessment undermines board auditability.
+   - *Policy*: Updating Group B fields on an `approved` assessment requires `Role.CISO` or `Role.ADMINISTRATOR`, generates a structured audit log entry in `calibration_edit_log`, and preserves the existing simulation results. If a future Reference Model v2 binds these fields to calibration math, post-approval edits will automatically transition status to `in_review`.
+
+---
+
+## 8. Database / Migration Recommendation
+
+### Recommendation: Thin Additive Migration (`0012_simulation_provenance.py`)
+We explicitly reject overloading `engine_version` (Option A). Storing git commit SHAs, contract versions, and 64-character SHA-256 fingerprints inside a single string violates first-normal-form relational design, creates parsing fragility, and exceeds the existing `VARCHAR(50)` column size.
+
+A clean, additive migration is recommended:
+- **Migration Script**: `backend/alembic/versions/0012_simulation_provenance.py`
+- **Schema Changes**:
+  ```python
+  def upgrade() -> None:
+      op.add_column("simulation_runs", sa.Column("git_commit_sha", sa.String(40), nullable=True))
+      op.add_column("simulation_runs", sa.Column("contract_version", sa.String(20), nullable=True))
+      op.add_column("simulation_runs", sa.Column("input_state_fingerprint", sa.String(64), nullable=True))
+
+  def downgrade() -> None:
+      op.drop_column("simulation_runs", "input_state_fingerprint")
+      op.drop_column("simulation_runs", "contract_version")
+      op.drop_column("simulation_runs", "git_commit_sha")
+  ```
+- **Invariants**:
+  - **100% Additive & Nullable**: Historical simulation runs created prior to this migration retain `NULL` for these columns without invalidation.
+  - **Zero Database Downtime**: Non-blocking `ADD COLUMN` in PostgreSQL.
+  - **Fully Reversible**: Clean `downgrade()` implementation.
+
+---
+
+## 9. API Changes
+
+### 9.1. Profile & Cyber Budget (`routers/assessments.py`)
 - **`PATCH /api/assessments/{assessment_id}`**
   - **Authorization**: `RISK_ANALYST`, `CISO`, `ADMINISTRATOR`.
-  - **Request Schema** (`AssessmentUpdateIn`):
+  - **Request Schema (`AssessmentUpdateIn`)**:
     ```python
     class AssessmentUpdateIn(BaseModel):
         industry: str | None = Field(None, max_length=255)
@@ -124,135 +450,45 @@ flowchart TD
         max_tolerable_outage_hours: Decimal | None = Field(None, ge=0)
         annual_cyber_budget: Decimal | None = Field(None, ge=0)
     ```
-  - **Response Schema** (`AssessmentDetailOut`):
-    Returns full assessment attributes including ID, status, timestamps, and all populated profile and budget fields.
-- **`GET /api/assessments/{assessment_id}`**
-  - **Authorization**: All members (`EXECUTIVE`, `RISK_ANALYST`, `CISO`, `ADMINISTRATOR`).
-  - Upgrade response model from minimal [`AssessmentOut`](file:///home/oluleke/aeg8-portal/backend/app/schemas.py#L90-L97) to [`AssessmentDetailOut`](file:///home/oluleke/aeg8-portal/backend/app/schemas.py).
+  - **Response Schema (`AssessmentDetailOut`)**:
+    Returns full assessment representation including ID, status, timestamps, and all populated profile/budget fields.
 
-### 5.2. Slice 67B (Executive Artifact Data Stream)
+### 9.2. Executive Export Data Stream
 - **`GET /api/assessments/{assessment_id}/export`**
   - **Query Parameter**: `format: Literal["json", "csv"] = "json"`
-  - **Authorization**: All authenticated organization members.
+  - **Authorization**: All authenticated members (`EXECUTIVE`, `RISK_ANALYST`, `CISO`, `ADMINISTRATOR`).
   - **Response**:
-    - If `format=json`: Comprehensive dump of assessment metadata, profile, baseline metrics, residual metrics, delta EAL, total security investment, net benefit, cost effectiveness, scenario distributions, and provenance record.
-    - If `format=csv`: Multi-section CSV stream formatted for spreadsheet ingestion (Executive Summary, Scenario Metrics, Investment Ledger).
+    - `format=json`: Complete structured JSON including assessment profile, simulation baseline vs. residual percentiles, scenario distributions, actual investments, programme value metrics, and provenance record.
+    - `format=csv`: Multi-table CSV export designed for financial modeling and board audit packets.
 
-### 5.3. Slice 67D (Runtime Rate Limiting & Concurrency Guard)
-- **Error Responses**:
-  - `409 Conflict`: Returned by `POST /{assessment_id}/simulate` and `POST /{assessment_id}/investment-analysis` when a simulation is already running for the specified `assessment_id`.
-  - `429 Too Many Requests`: Standard RFC-6585 response with `Retry-After` header when rate limits are exceeded.
-
-### 5.4. Slice 67E (Provenance Schemas)
-- Extend [`SimulationRunOut`](file:///home/oluleke/aeg8-portal/backend/app/simulation_reader.py#L59) to include:
+### 9.3. Simulation Schemas (`schemas.py` / `simulation_reader.py`)
+- Extend [`SimulationRunOut`](file:///home/oluleke/aeg8-portal/backend/app/simulation_reader.py#L59):
   ```python
-  engine_version: str | None
-  git_commit_sha: str | None
-  contract_version: str | None
-  input_state_fingerprint: str | None
+  engine_version: str | None = None
+  git_commit_sha: str | None = None
+  contract_version: str | None = None
+  input_state_fingerprint: str | None = None
   ```
 
 ---
 
-## 6. Frontend Changes
+## 10. Frontend Changes
 
-### 6.1. Routes & Layout
-```
-/                                             -> DashboardPage (Updated: brand hygiene, active metrics, no milestone card)
-/assessments/:id/profile                      -> AssessmentProfilePage (New 67A: Profile & Cyber Budget form)
-/assessments/:id/questionnaire                -> AssessmentQuestionnairePage
-/assessments/:id/review                       -> AssessmentReviewPage
-/assessments/:id/results                      -> AssessmentResultsPage
-/assessments/:id/investments                  -> AssessmentInvestmentsPage
-/assessments/:id/investment-analysis          -> AssessmentInvestmentAnalysisPage (What-If)
-/assessments/:id/executive-summary            -> ExecutiveReportPage (New 67B: Board-ready print artifact)
-```
+### 10.1. Routes & Pages
+- **`/assessments/:id/executive-summary`** (New Page):
+  - Executive summary presentation page built specifically for board review and `@media print` export.
+- **`/assessments/:id/profile`** (New Drawer or View):
+  - Assessment Profile & Cyber Budget form allowing authorized users to edit budget and operational parameters.
+- **`DashboardPage.tsx`**:
+  - Retire Milestone 1 banner.
+  - Display active workspace posture card.
 
-### 6.2. Navigation Components
+### 10.2. Navigation Components
 - **`AppShell.tsx`**:
   - Replace `AEG-8` with `Quantivis`.
-  - Update `NAV_ITEMS`:
-    - `Dashboard` (`/`) -> enabled
-    - `Assessments` (`/`) -> enabled
-  - Keep clean user/org profile switcher.
-- **`AssessmentSubNav.tsx`** (New):
-  - Sticky header bar on all assessment sub-pages displaying Assessment ID, current status badge (`draft`, `in_review`, `approved`), and interactive tab links with accessible active state indicators.
-
-### 6.3. Profile & Cyber Budget Component (`AssessmentProfileForm.tsx`)
-- Form inputs for organizational demographic data and financial context.
-- Cyber Budget field with clear currency formatting (`NGN / USD / EUR / GBP`), direct helper text indicating its linkage to Budget Headroom in Investment Analysis.
-- Unsaved changes indicator and TanStack Query cache invalidation upon submit.
-
-### 6.4. Executive Report Page (`ExecutiveReportPage.tsx`)
-- Layout structured strictly for A4 print and high-level executive review:
-  - Header: Organization Name, Assessment Date, Status, Engine Version & Provenance Fingerprint.
-  - Key Indicator Grid: Baseline EAL, Residual EAL, Risk Reduction ($\Delta\text{EAL}$), Total Investment, Modelled Net Benefit, Cost Effectiveness.
-  - Risk Scenario Attribution Table: P95 Exposure by Threat Type (gross of insurance).
-  - Capital Allocation Bar: Investment distribution across controls.
-  - Print Trigger Bar: "Print / Save as PDF" button (`window.print()`) and "Download CSV / JSON" button, hidden during `@media print`.
-
----
-
-## 7. Database / Data-Model Impact
-
-### Crucial Finding: Existing Schema Sufficiency
-The [`assessments`](file:///home/oluleke/aeg8-portal/backend/alembic/versions/0002_m3_schema.py#L120-L135) table **already contains** all necessary profile and budget columns created in Alembic migration `0002_m3_schema.py`:
-- `industry`, `country`, `annual_revenue`, `employees`, `customer_count`, `business_units`, `cloud_providers`, `critical_applications`, `critical_third_parties`, `regulatory_frameworks`, `avg_revenue_per_day`, `max_tolerable_outage_hours`, `annual_cyber_budget`.
-
-And table [`simulation_runs`](file:///home/oluleke/aeg8-portal/backend/alembic/versions/0002_m3_schema.py#L234-L255) already contains:
-- `engine_version` (`String(50)`, nullable).
-- `knowledge_base_version_id` (`UUID`, foreign key).
-
-### Migration Scope Options
-- **Option A (Zero Migrations — Recommended for MVP)**:
-  - Utilize existing columns directly.
-  - Store full provenance details in `engine_version` using standard structured string formatting (e.g., `1.0.0+v1.0.<sha7>`) or a compact JSON string.
-  - Zero schema changes, zero database downtime, zero rollback risk.
-- **Option B (Thin Additive Migration — Post-MVP or Clean Governance)**:
-  - Alembic migration `0012_simulation_provenance.py` adding two nullable columns to `simulation_runs`:
-    - `git_commit_sha` (`String(40)`, nullable).
-    - `input_state_fingerprint` (`String(64)`, nullable).
-  - Completely non-breaking; defaults to `NULL` for historical rows.
-
----
-
-## 8. Provenance & Versioning Architecture (ADR-022)
-
-### Repository ADR Number Verification
-- Existing sequence: `ADR-001` through `ADR-021` in [`docs/adr/`](file:///home/oluleke/aeg8-portal/docs/adr).
-- **Next available ADR number is strictly ADR-022**.
-
-### ADR-022: Analytical Provenance, Engine Versioning, and Simulation Auditability
-- **Context**: Cyber risk quantification results are used for board-level capital allocation and audit defense. Any recalculation must be reproducible.
-- **Decision**:
-  1. **Semantic Versioning**: Core engine adheres to SemVer (`MAJOR.MINOR.PATCH`).
-  2. **Deterministic Input State Hash**: Calculate SHA-256 fingerprint from canonical JSON serialization of:
-     - `assessment_id`
-     - Pinned `knowledge_base_version_id`
-     - Sorted control responses: `[[code, maturity], ...]`
-     - Simulation parameters: `{trials: 10000, seed: 42, correlated: true}`
-  3. **Runtime Stamp**: Every persistent simulation run stamps `engine_version`, `git_commit_sha`, `contract_version`, and `input_state_fingerprint`.
-  4. **Historical Immunity**: Existing runs created prior to ADR-022 remain valid as legacy unversioned runs; they are never deleted, recalculated, or marked invalid.
-  5. **What-If Transience**: Ephemeral prospective simulations (`/investment-analysis`) return the provenance envelope in their API response body but do not write to the permanent audit ledger.
-
----
-
-## 9. Security Implications
-
-- **Role-Based Access Control (RBAC)**:
-  - `PATCH /api/assessments/{id}`: Restricted to `RISK_ANALYST`, `CISO`, and `ADMINISTRATOR`. Read-only `EXECUTIVE` cannot alter budget or profile data.
-  - `GET /api/assessments/{id}/export`: Permitted for all authenticated organization members including `EXECUTIVE`.
-- **Tenant Isolation**: All queries enforce strict organization membership validation via `_load_assessment_for_user`. Cross-tenant assessment access yields `HTTP 404 Not Found`.
-- **Input Sanitization**: Numerical profile inputs (`annual_cyber_budget`, `annual_revenue`) require strict non-negative validation (`ge=0`) to prevent division by zero or NaN propagation in economic calculations.
-- **DoS / Resource Exhaustion Protection**: Concurrency mutex and rate limits prevent malicious or accidental CPU exhaustion from parallel Monte Carlo evaluations.
-
----
-
-## 10. Audit Implications
-
-- **Immutability of Historical Decisions**: The Review Gate audit log ([`calibration_reviews`](file:///home/oluleke/aeg8-portal/backend/alembic/versions/0002_m3_schema.py#L207-L215) and [`calibration_edit_log`](file:///home/oluleke/aeg8-portal/backend/alembic/versions/0002_m3_schema.py#L218-L230)) is preserved untouched.
-- **Non-Interference Guarantee**: Changes to `annual_cyber_budget` or profile metadata are recorded in `assessments.updated_at` without resetting the calibration status or modifying calibrated loss distribution parameters.
-- **Regulatory Defensibility**: The executive export package (67B) with ADR-022 provenance fingerprinting enables internal audit and external regulators to trace any reported loss metric back to the exact code commit and control inputs used.
+  - Enable top-level navigation links (`Dashboard`, `Assessments`).
+- **`AssessmentSubNav.tsx`**:
+  - Contextual subnav stepper for assessment workspaces displaying assessment ID, status badge, and deep links across the 7 sub-views.
 
 ---
 
@@ -260,180 +496,158 @@ And table [`simulation_runs`](file:///home/oluleke/aeg8-portal/backend/alembic/v
 
 ```
 ========================================================================================
-Test Suite Expansion
+Test Expansion Matrix
 ========================================================================================
-1. Backend Unit & Router Tests (pytest tests/):
-   - test_assessments_patch.py:
-     * RBAC verification (EXECUTIVE rejected with 403; CISO/ANALYST accepted).
-     * Non-negative validation for budget and revenue (422 on negative).
-     * Verify updating budget preserves 'approved' or 'calibrated' status.
-   - test_runtime_protection.py:
-     * Test simultaneous requests to /simulate yield 409 Conflict for 2nd request.
-     * Test rate-limiter returns 429 after threshold.
-   - test_provenance_adr022.py:
-     * Verify SimulationRun stamps engine_version, commit_sha, and input_state_fingerprint.
-     * Verify deterministic fingerprint reproducibility.
-   - test_export_endpoints.py:
-     * Verify JSON and CSV structure match authoritative programme value figures.
+1. Slice 67E (Analytical Provenance & ADR-022):
+   - test_provenance_determinism:
+     * Assert identical final input states produce identical SHA-256 fingerprints.
+   - test_provenance_sensitivity:
+     * Change single parameter (e.g. TEF by 0.001, seed, or FX rate) -> assert fingerprint changes.
+   - test_provenance_persistence:
+     * Assert run_and_persist_simulation stamps engine_version, git_commit_sha, contract_version,
+       and input_state_fingerprint into Postgres.
+   - test_legacy_runs_backward_compatibility:
+     * Assert simulation runs with NULL provenance fields serialize cleanly in SimulationRunOut.
+   - test_what_if_transience:
+     * Assert Investment Analysis returns provenance envelope in response body without DB writes.
 
-2. Core Golden Tests (quantivis_core/tests/):
-   - Re-verify 100% pass on 58 golden reference model tests.
+2. Slice 67D (Runtime Protection):
+   - test_concurrency_lock_prevents_duplicate_runs:
+     * Simultaneous POST /simulate calls -> second call receives HTTP 409 Conflict.
+   - test_rate_limiter_throttling:
+     * Calling /simulate 6 times in 1 minute -> 6th call receives HTTP 429 with Retry-After.
+   - test_lock_ttl_expiration_recovery:
+     * Simulate worker crash (lock not released) -> after 30s TTL, new run succeeds.
+   - test_what_if_rate_limiting:
+     * Rapid What-If evaluations throttled via 429 without database lock contention.
 
-3. Frontend Component & Integration Tests (vitest):
-   - AssessmentProfileForm.test.tsx: form submission, validation error rendering.
-   - ExecutiveReport.test.tsx: snapshot test for board metrics, print CSS class verification.
-   - AppShell.test.tsx: brand name Quantivis, active nav items.
-   - Concurrency UI tests: disabled button state during evaluation.
+3. Slice 67A (Profile & Cyber Budget):
+   - test_patch_assessment_permissions:
+     * EXECUTIVE role rejected with HTTP 403; RISK_ANALYST/CISO/ADMINISTRATOR accepted.
+   - test_budget_update_preserves_status:
+     * Update annual_cyber_budget on 'approved' assessment -> status remains 'approved'.
+   - test_budget_headroom_reactive_update:
+     * Update budget from None to 50M -> What-If headroom updates accordingly.
+   - test_operational_scale_audit_log:
+     * Update annual_revenue on approved assessment -> assert calibration_edit_log entry created.
+
+4. Slice 67B & 67C (Frontend & Reporting):
+   - ExecutiveReport.test.tsx: Verifies print CSS classes and loss figures rendering.
+   - AppShell.test.tsx: Verifies Quantivis branding and active navigation.
 ========================================================================================
 ```
 
 ---
 
-## 12. Migration Requirements
+## 12. ADR Requirements
 
-- If **Option A (Zero Migration)** is selected:
-  - **No Alembic migrations required**.
-  - Immediate deployment capability.
-- If **Option B (Thin Additive Migration)** is selected:
-  - Migration script: `0012_simulation_provenance.py`
-  - Up migration: Add nullable `git_commit_sha` and `input_state_fingerprint` to `simulation_runs`.
-  - Down migration: Drop both columns cleanly (`op.drop_column`).
-  - Safe for zero-downtime execution.
+### Repository ADR Check
+- Verified sequence in `docs/adr/`: `ADR-001` through `ADR-021` exist.
+- **Strictly assignable number is ADR-022**.
 
----
-
-## 13. ADR Requirements
-
-- **ADR-022: Analytical Provenance, Engine Versioning, and Simulation Auditability**
-  - **Status**: Proposed
-  - **Context**: Establishes audit immutability, semantic versioning of `quantivis_core`, and cryptographic input state fingerprinting for board deliverables.
-  - **Sequence Check**: Directly succeeds `ADR-021` (`docs/adr/0021-investment-analysis-fair-epistemic-guardrails.md`).
+### Scope of ADR-022: Analytical Provenance, Versioning, and Assessment Field Governance
+- **Title**: `ADR-022: Analytical Provenance Envelope, Golden Contract Versioning, and Assessment Field Governance`
+- **Scope**:
+  1. Mandates the quad-component provenance envelope (`engine_version`, `git_commit_sha`, `contract_version`, `input_state_fingerprint`).
+  2. Codifies the Canonical Final Input State Hashing protocol for Monte Carlo runs.
+  3. Formally establishes the two-tier field governance separating pure financial constraints (`annual_cyber_budget`) from operational scale metrics on [`Assessment`](file:///home/oluleke/aeg8-portal/backend/app/assessment_models.py#L37-L79).
+  4. Ratifies the additive migration `0012_simulation_provenance.py` and legacy non-invalidation policy.
 
 ---
 
-## 14. Parallelisation Opportunities
-
-Workstreams can proceed concurrently across two parallel tracks:
+## 13. Parallelisation Opportunities
 
 ```
-Track 1 (Commercial Frontend & UX):
-┌─────────────────────────────────────────────────────────────┐
-│ 67C: Brand Hygiene & Navigation Stepper                     │
-│               ↓                                             │
-│ 67A: Assessment Profile & Cyber Budget UI                   │
-│               ↓                                             │
-│ 67B: Executive Report Page & Print CSS                      │
-└─────────────────────────────────────────────────────────────┘
+Track 1: Interface & Deliverables (Frontend Lead)
+  67C: Brand Hygiene & Navigation Subnav (0.5 day)
+         ↓
+  67A: Profile & Budget UI Drawer (1.0 day)
+         ↓
+  67B: Executive Board Report Page & Print CSS (1.5 days)
 
-Track 2 (Backend Governance & Runtime):
-┌─────────────────────────────────────────────────────────────┐
-│ 67D: Concurrency Lock & Rate Limiting Guard                 │
-│               ↓                                             │
-│ 67E: ADR-022 Provenance & Input Fingerprinting              │
-│               ↓                                             │
-│ 67B: Export API (JSON/CSV streaming)                        │
-└─────────────────────────────────────────────────────────────┘
-```
-
-Both tracks merge cleanly into the delivery of Slice 67B.
-
----
-
-## 15. Risks and Trade-offs
-
-| Decision / Trade-off | Option Chosen | Alternative Rejected | Rationale |
-| :--- | :--- | :--- | :--- |
-| **PDF Generation** | Browser `@media print` + Print CSS | Backend WeasyPrint / Playwright | Backend PDF engines require 500MB+ system libraries, crash on complex fonts, and duplicate frontend chart layouts. Browser vector print produces superior board artifacts at zero runtime overhead. |
-| **Simulation Concurrency** | In-Memory Mutex + Token Bucket | Celery + Redis + Flower | Celery/Redis introduces operational complexity, message queues, and worker orchestration not required for an MVP serving low-concurrency enterprise board reviews. |
-| **Profile / Calibration Coupling** | Decoupled (Budget does not recalibrate) | Coupled (Budget change invalidates calibration) | Calibration models threat event frequencies and loss vulnerability. Annual budget is an economic constraint that only affects downstream budget headroom. Decoupling avoids annoying workflow locks. |
-| **Provenance Granularity** | Thin envelope (Version, SHA, Fingerprint) | Full event-sourcing / raw sample capture | Saving 10,000 raw samples per scenario per run would balloon database storage by gigabytes per month without analytical benefit. Storing the seed and input fingerprint guarantees exact reproducibility on demand. |
-
----
-
-## 16. Recommended Implementation Sequence
-
-```
-Step 1: Slice 67C (Navigation & Brand Hygiene)
-  - Immediate visual uplift: Rename AEG-8 -> Quantivis in AppShell and header.
-  - Activate sidebar navigation items and replace the Dashboard Milestone 1 card.
-
-Step 2: Slice 67D (Runtime Protection)
-  - Implement in-process concurrency guard and rate limiting on simulation endpoints.
-  - Update frontend triggers to guarantee robust loading states and prevent double-clicks.
-
-Step 3: Slice 67A (Profile & Cyber Budget)
-  - Add PATCH /api/assessments/{id} and schemas.
-  - Build Assessment Profile & Cyber Budget UI tab/drawer.
-  - Feed cyber budget into What-If Budget Headroom.
-
-Step 4: Slice 67E (Analytical Provenance & ADR-022)
-  - Formalize ADR-022.
-  - Implement engine versioning and input fingerprint stamping in simulation engine.
-
-Step 5: Slice 67B (Executive Report / Board Artifact)
-  - Build /assessments/:id/executive-summary print-optimized route.
-  - Implement GET /api/assessments/:id/export (CSV/JSON).
+Track 2: Governance & Infrastructure (Backend Lead)
+  67D: Runtime Protection Provider Abstraction (1.0 day)
+         ↓
+  67E: ADR-022 & Provenance Migration 0012 (1.0 day)
+         ↓
+  67B: Authoritative Export Endpoint (CSV/JSON streaming) (0.5 day)
 ```
 
 ---
 
-## 17. Definition of Done for Each Slice
+## 14. Recommended Implementation Sequence
+
+1. **Step 1: Slice 67C (Brand Hygiene & Navigation Subnav)**
+   - Immediate visual elevation to `Quantivis`.
+   - Clear Dashboard Milestone 1 banner.
+   - Establishes container layout for subsequent pages.
+2. **Step 2: Slice 67D (Runtime Protection Abstraction)**
+   - Implement `SimulationLockProvider` and `RateLimiterProvider`.
+   - Protect `/simulate` and `/investment-analysis` endpoints against concurrency and spam.
+3. **Step 3: Slice 67A (Assessment Profile & Cyber Budget)**
+   - Add `PATCH /api/assessments/{id}` and two-tier field governance.
+   - Add frontend profile and budget form.
+4. **Step 4: Slice 67E (Analytical Provenance & ADR-022)**
+   - Execute thin additive migration `0012_simulation_provenance.py`.
+   - Implement canonical final input state hashing and persistence stamping.
+   - Draft and commit `ADR-022`.
+5. **Step 5: Slice 67B (Executive Report / Board Artifact)**
+   - Build `/assessments/:id/executive-summary` print-first view.
+   - Implement `GET /api/assessments/{id}/export` CSV/JSON streaming.
+
+---
+
+## 15. Definition of Done for Each Slice
 
 ### Slice 67A (Profile & Cyber Budget)
-- [ ] User can view and update organizational profile and cyber budget via UI and API.
-- [ ] Input validation rejects negative values and invalid employee counts.
-- [ ] Updating profile/budget does not alter assessment status (`calibrated` or `approved` remain untouched).
-- [ ] Budget changes immediately reflect in the Budget Headroom calculation on the Investment Analysis page.
-- [ ] Backend tests verify RBAC permissions and persistence.
+- [ ] `PATCH /api/assessments/{id}` allows authorized updates to budget and profile.
+- [ ] `annual_cyber_budget` updates do not reset calibration or review gate status.
+- [ ] Post-approval updates to operational scale fields record structured audit entries.
+- [ ] Budget changes immediately reflect in the Investment Analysis headroom calculation.
 
 ### Slice 67B (Executive Report / Board Artifact)
-- [ ] Navigating to `/assessments/:id/executive-summary` renders a clean, executive summary dashboard.
-- [ ] `Ctrl+P` / `Cmd+P` or clicking "Print / Save as PDF" formats cleanly into an A4 document with navigation elements stripped.
-- [ ] Risk numbers match the authoritative figures on [`AssessmentResultsPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentResults.tsx) and [`AssessmentInvestmentAnalysisPage`](file:///home/oluleke/aeg8-portal/frontend/src/pages/AssessmentInvestmentAnalysis.tsx).
-- [ ] "Download CSV" exports a structured spreadsheet containing baseline metrics, residual metrics, and investment summary.
+- [ ] `/assessments/:id/executive-summary` renders clean board presentation mode.
+- [ ] `window.print()` outputs vector-clean A4 landscape PDF with navigation elements stripped.
+- [ ] `GET /api/assessments/{id}/export?format=csv` downloads valid multi-table CSV matching authoritative numbers.
 
 ### Slice 67C (Navigation & Brand Hygiene)
-- [ ] Zero occurrences of legacy placeholder name `AEG-8` in customer-facing UI headers and titles.
-- [ ] In-assessment subnav allows frictionless movement between Questionnaire, Review, Results, Investments, What-If, and Report.
-- [ ] Dashboard displays an active workspace summary; stale "Milestone 1" placeholder card is removed.
-- [ ] All Vitest layout and routing tests pass.
+- [ ] Zero instances of legacy brand `AEG-8` in customer-facing UI.
+- [ ] `AssessmentSubNav` enables seamless navigation across all assessment sub-views.
+- [ ] Dashboard Milestone 1 card replaced with active workspace overview.
 
 ### Slice 67D (Runtime Protection)
-- [ ] Simultaneous simulation requests for the same assessment return `HTTP 409 Conflict`.
-- [ ] Burst requests exceeding 5/min return `HTTP 429 Too Many Requests`.
-- [ ] Frontend buttons immediately enter disabled/loading state during simulation execution.
-- [ ] Zero worker crashes or orphaned threads during concurrent user stress tests.
+- [ ] `SimulationLockProvider` and `RateLimiterProvider` interfaces active.
+- [ ] Concurrent simulation requests on same assessment return HTTP 409 Conflict.
+- [ ] Request rate exceeding 5/min returns HTTP 429 with `Retry-After`.
+- [ ] Lock TTL guarantees recovery from simulated worker crash.
 
 ### Slice 67E (Analytical Provenance & ADR-022)
-- [ ] `ADR-022` committed in `docs/adr/`.
-- [ ] Every new `SimulationRun` row records `engine_version`, `git_commit_sha`, and `input_state_fingerprint`.
-- [ ] Historical pre-ADR-022 simulation runs remain queryable and valid.
-- [ ] Deterministic verification test proves that identical inputs yield identical fingerprints.
+- [ ] Migration `0012_simulation_provenance.py` applied cleanly.
+- [ ] Canonical final input state hashing produces deterministic 64-char SHA-256 fingerprint.
+- [ ] All new simulation runs persist complete provenance envelope.
+- [ ] Historical runs without provenance remain valid and queryable.
+- [ ] ADR-022 committed in `docs/adr/`.
 
 ---
 
-## 18. Strategic Decisions & Shortest Safe Path
+## 16. Risks and Trade-offs
 
-### Q1: Can cyber budget be updated without invalidating calibration?
-> **Yes.**  
-> **Rationale**: In the Quantivis architecture, the Calibration Engine operates strictly on control maturity responses and Knowledge Base FAIR mapping rules to produce threat event frequencies ($\text{TEF}$), vulnerability ($V$), and loss magnitude distributions. Organizational cyber budget is an external financial constraint used exclusively in **Decision Analytics** (specifically for Remaining Budget Headroom and Prospective Budget Surplus/Deficit in [`evaluate_investment_analysis`](file:///home/oluleke/aeg8-portal/backend/app/investment_analysis.py#L22-L180)). Updating the budget does not change the risk physics or calibrate loss parameters. Thus, updating budget should be permitted in any status, including `approved`, without triggering recalibration or resetting the review gate.
+| Decision / Trade-off | Chosen Approach | Rejected Alternative | Strategic Rationale |
+| :--- | :--- | :--- | :--- |
+| **Provenance Input Hashing** | Hash canonical final analytical state fed to `run_simulation()` | Hash raw questionnaire control answers | Hashing raw questionnaire misses manual review gate edits, cascade rules, correlations, baselines, and FX parameters. |
+| **Provenance Schema** | Thin additive migration `0012` (3 nullable columns) | Overload `engine_version` string | A 64-char hash physically cannot fit in `VARCHAR(50)`; overloading strings creates debt and parsing fragility. |
+| **Runtime Concurrency** | Abstract interface + thread-safe in-memory provider | Heavy Redis / Celery cluster | Keeps current deployment lightweight without external daemon dependencies; enables zero-code distributed swap later. |
+| **Field Edit Governance** | Two-tier model (Budget free; scale fields audited post-approval) | Lock all fields OR unlock all fields | Unlocking scale fields breaks auditability; locking budget creates frustrating administrative friction. |
 
-### Q2: Is PDF generation in the browser (print CSS) sufficient for executive reporting, or is backend PDF rendering mandatory?
-> **Browser `@media print` CSS is completely sufficient and strongly recommended for MVP.**  
-> **Rationale**: Backend PDF engines (WeasyPrint, Chromium/Playwright, ReportLab) add massive Docker image overhead, create complex font rendering challenges across Linux and client environments, and require maintaining duplicate layout templates. A dedicated print-optimized React route styled with Tailwind print utilities (`print:hidden`, `@media print`, page-break rules) enables executives to generate crisp, vector-rendered PDFs directly via standard browser print. Paired with a raw CSV/JSON data download endpoint, this fulfills 100% of executive and board artifact needs with zero operational overhead.
+---
 
-### Q3: What is the minimal viable provenance model that preserves auditability without excessive operational overhead?
-> **The 4-tuple Provenance Stamp.**  
-> **Definition**:
-> 1. `engine_version`: e.g., `"1.0.0"`
-> 2. `knowledge_base_version_id`: pinned UUID (already captured in [`SimulationRun`](file:///home/oluleke/aeg8-portal/backend/app/simulation_models.py#L40))
-> 3. `git_commit_sha`: 7-character or 40-character commit hash
-> 4. `input_state_fingerprint`: SHA-256 hash of sorted control inputs, seed, and trial count.  
-> **Rationale**: This model requires zero sample-level raw data persistence, avoids database bloat, and provides cryptographic proof of the assessment state, engine state, and simulation parameters at run time.
+## 17. Architecture Readiness Status
 
-### Q4: What is the shortest safe path to a commercially demonstrable MVP?
-> **The 3-Step Sequence: `67C` $\rightarrow$ `67A` $\rightarrow$ `67B`.**  
-> 1. **Step 1 (67C - 0.5 day)**: Brand hygiene (Quantivis) + activate contextual subnav + clear Dashboard Milestone 1 card. Immediately transforms the portal into a professional, cohesive app.
-> 2. **Step 2 (67A - 1 day)**: Enable `PATCH /api/assessments/{id}` to set Annual Cyber Budget and profile data. Unlocks real Budget Headroom figures in What-If modeling.
-> 3. **Step 3 (67B - 1.5 days)**: Deliver the Executive Board Report page with Print CSS and CSV download. Provides the definitive deliverable that executives, CISOs, and board members pay for.  
-> *(Slices 67D and 67E can follow immediately to harden concurrency and lock in long-term analytical governance).*
+### **IMPLEMENTATION READY**
+
+The architecture reconciliation is complete:
+1. **Analytical Provenance**: Solved via canonical serialization of the final engine input payload and thin additive migration `0012`.
+2. **Runtime Protection**: Solved via provider protocol abstraction with resilient in-memory implementation and clean future distributed migration path.
+3. **Field Edit Governance**: Solved via rigorous two-tier domain separation preserving both Review Gate audit integrity and financial planning flexibility.
+
+All invariants from ADR-001 through ADR-021, the Reference Model v1 Golden Contract, and mathematical boundaries are preserved. Ready to proceed with implementation planning and ticket generation upon user authorization.
