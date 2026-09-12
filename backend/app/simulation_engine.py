@@ -20,9 +20,15 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from app.assessment_models import Assessment
+from app.config import settings
+from app.core.provenance import (
+    build_canonical_analytical_state,
+    compute_input_state_fingerprint,
+)
 from app.knowledge_models import KnowledgeBaseVersion, RiskModel
 from app.simulation_adapter import load_baseline_simulation_inputs, load_simulation_inputs
 from app.simulation_models import SimulationRun, SimulationScenarioResult
+import quantivis_core
 from quantivis_core.simulation import run_simulation
 
 APPROVED_STATUS = "approved"
@@ -91,6 +97,20 @@ def run_and_persist_simulation(db: Session, assessment_id: uuid.UUID) -> Simulat
     fx_max = float(kb.fx_max)
     base_fx = float(kb.base_fx)
 
+    # CANONICALIZE -> HASH: compute deterministic canonical state & fingerprint
+    canonical_state = build_canonical_analytical_state(
+        baseline_inputs=baseline_inputs,
+        calibrated_inputs=calibrated_inputs,
+        fx_min=fx_min,
+        fx_ml=fx_ml,
+        fx_max=fx_max,
+        base_fx=base_fx,
+        trials=N_TRIALS,
+        seed=SEED,
+        correlated=CORRELATED,
+    )
+    _, input_state_fingerprint = compute_input_state_fingerprint(canonical_state)
+
     started_at = datetime.now(timezone.utc)
 
     # 1. Baseline / Inherent simulation (Reference Model v1)
@@ -126,7 +146,10 @@ def run_and_persist_simulation(db: Session, assessment_id: uuid.UUID) -> Simulat
             trials=N_TRIALS,
             seed=SEED,
             correlated=CORRELATED,
-            engine_version=None,
+            engine_version=quantivis_core.__version__,
+            input_state_fingerprint=input_state_fingerprint,
+            git_commit_sha=settings.git_commit_sha,
+            contract_version=settings.engine_contract_version,
             knowledge_base_version_id=assessment.knowledge_base_version_id,
             started_at=started_at,
             completed_at=completed_at,

@@ -37,6 +37,9 @@ class SimulationRun(Base):
     seed: Mapped[int] = mapped_column(default=42)
     correlated: Mapped[bool] = mapped_column(Boolean, default=True)
     engine_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    input_state_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    git_commit_sha: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    contract_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
     knowledge_base_version_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("knowledge_base_versions.id"), nullable=False
     )  # frozen at run time, redundant with assessment's for absolute reproducibility

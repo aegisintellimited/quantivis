@@ -17,6 +17,10 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173"
 
+    # Analytical Provenance (QUAN-71)
+    engine_contract_version: str = "1.0.0"
+    git_commit_sha: str = "unknown"
+
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=False)
 
     @property

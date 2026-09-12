@@ -10,3 +10,10 @@ array instead of mutating the one it's given). Established for
 apply_cascade_rules specifically, then adopted as a standing convention for
 everything in this package, not just that one function.
 """
+
+__version__ = "0.1.0"
+
+
+def get_engine_version() -> str:
+    """Return authoritative analytical engine version for Quantivis provenance tracking."""
+    return __version__

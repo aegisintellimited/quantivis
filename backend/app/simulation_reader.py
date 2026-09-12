@@ -79,6 +79,11 @@ class SimulationRunOut(BaseModel):
     realised_reduction_eal_mean: float | None = None
     realised_reduction_p95: float | None = None
     realised_reduction_p99: float | None = None
+    # Analytical Provenance (QUAN-71)
+    engine_version: str | None = None
+    input_state_fingerprint: str | None = None
+    git_commit_sha: str | None = None
+    contract_version: str | None = None
     scenario_results: list[SimulationScenarioResultOut]
 
 
@@ -183,6 +188,10 @@ def build_simulation_run_out(db: Session, simulation_run: SimulationRun) -> Simu
             if baseline_p99 is not None and p99 is not None
             else None
         ),
+        engine_version=simulation_run.engine_version,
+        input_state_fingerprint=simulation_run.input_state_fingerprint,
+        git_commit_sha=simulation_run.git_commit_sha,
+        contract_version=simulation_run.contract_version,
         scenario_results=scenario_results,
     )
 

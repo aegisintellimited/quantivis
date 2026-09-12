@@ -143,10 +143,19 @@ def test_simulate_member_succeeds_and_persists(client, db):
     assert body["trials"] == 10000
     assert body["seed"] == 42
     assert len(body["scenario_results"]) == 8
+    assert body["engine_version"] == "0.1.0"
+    assert body["input_state_fingerprint"] is not None
+    assert len(body["input_state_fingerprint"]) == 64
+    assert body["contract_version"] == "1.0.0"
+    assert body["git_commit_sha"] is not None
 
     persisted_run = db.get(SimulationRun, uuid.UUID(body["id"]))
     assert persisted_run is not None
     assert persisted_run.assessment_id == assessment.id
+    assert persisted_run.engine_version == "0.1.0"
+    assert persisted_run.input_state_fingerprint == body["input_state_fingerprint"]
+    assert persisted_run.contract_version == "1.0.0"
+    assert persisted_run.git_commit_sha == body["git_commit_sha"]
 
     persisted_results = (
         db.query(SimulationScenarioResult)

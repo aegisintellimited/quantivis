@@ -19,9 +19,12 @@ services:
   backend:
     build:
       context: ./backend
+      args:
+        GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
     restart: unless-stopped
     environment:
       PYTHONPATH: /app
+      GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-unknown}
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-aeg8}:${POSTGRES_PASSWORD:-aeg8_dev_password}@db:5432/${POSTGRES_DB:-aeg8}}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-secret-change-me}
       JWT_ALGORITHM: HS256
