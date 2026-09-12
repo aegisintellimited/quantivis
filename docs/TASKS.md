@@ -150,6 +150,8 @@ multi-person coordination.
 - [x] QUAN-64: Decision Synthesis & Budget Headroom: modelled net benefit, cost effectiveness, breakeven, and actual budget headroom domain service
 - [x] QUAN-65: Interactive Prospective Investment Analysis Presentation: comparative risk pillars, decision synthesis cards, headroom bar, and proposal builder
 - [x] QUAN-66: Prospective Golden Regression Contract, authoritative expected outputs, mathematical identities, and invariants (ADR-021)
+- [x] QUAN-71: Analytical Provenance, Engine Versioning, Canonical JSON v1, SHA-256 fingerprinting, and Migration 0012 (ADR-022)
+- [x] QUAN-70: Runtime Protection, Ownership-Safe Simulation Lock (60s monotonic TTL), Atomic Dual-Dimension Rate Limiting (5/15 & 30/60), 10k Key Ceiling (ADR-022)
 - [x] Security Hardening: `.env` file permissions set to 600, `.gitignore` entries comprehensive, `docker-compose.yml` DB credentials parameterized
 - [x] Git & Docs: `CLAUDE.md` push targets updated to reference `master` branch; archive bundles ignored
 
@@ -158,6 +160,6 @@ multi-person coordination.
 - [x] Commercial MVP + Analytical Governance Reconciled Architecture Plan (`docs/POST_QUAN_66_COMMERCIAL_MVP_ARCHITECTURE_PLAN.md`)
 - [ ] Slice 67C: Product Navigation & Brand Hygiene (Quantivis Brand, Subnav Stepper, Workspace Posture)
 - [ ] Slice 67A: Assessment Profile & Cyber Budget (Two-tier governance, budget headroom enabler)
-- [ ] Slice 67D: Runtime Protection (Provider Abstraction, concurrency mutex, rate limiter)
-- [ ] Slice 67E: Analytical Provenance & Versioning (ADR-022, input state fingerprint, schema migration 0012)
+- [x] Slice 67D / QUAN-70: Runtime Protection (Provider Abstraction, concurrency mutex, atomic dual-dimension rate limiter)
+- [x] Slice 67E / QUAN-71: Analytical Provenance & Versioning (ADR-022, input state fingerprint, schema migration 0012)
 - [ ] Slice 67B: Executive Report & Board Artifact (Print-first summary, loss curves, multi-table export)

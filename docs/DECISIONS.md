@@ -126,11 +126,18 @@ Record significant engineering decisions in chronological order.
   simulation, Gateway Bank non-additivity inequality $\Delta\text{EAL}(P) \ne \sum \Delta\text{EAL}_i$, and Case D
   negative Net Benefit preservation), accounting isolation (zero persistence mutations across all database tables),
   and Case H deterministic bit-for-bit repeatability without database migrations (Alembic head remains 0011).
-- Post-QUAN-66 Commercial MVP & Analytical Governance Roadmap:
-  Following closure of QUAN-66, an end-to-end CISO journey gap assessment was performed (`docs/POST_QUAN_66_MVP_READINESS_ASSESSMENT.md`)
-  and reconciled into a 5-slice delivery roadmap (`docs/POST_QUAN_66_COMMERCIAL_MVP_ARCHITECTURE_PLAN.md`).
-  The roadmap establishes two parallel tracks: Track 1 (Commercial Interface: 67C Brand/Navigation -> 67A Profile/Budget -> 67B Board Report)
-  and Track 2 (Analytical Governance & Infrastructure: 67D Runtime Protection Provider -> 67E Analytical Provenance / ADR-022).
-  Formalizes three core architectural decisions: (1) Canonical analytical input serialization SHA-256 fingerprinting for simulation provenance,
-  (2) Extensible lock/rate-limiter provider abstraction with in-memory VPS implementation and stable 409/429 semantics, and (3) Strict two-tier field-edit governance
-  distinguishing pure financial planning constraints from operational scale inputs.
+- ADR-022 — Analytical Provenance, Engine Versioning, and Runtime Simulation Protection (QUAN-70 & QUAN-71):
+  Establishes deterministic analytical provenance and production concurrency controls for Quantivis Monte Carlo
+  simulations. (1) Analytical Provenance (QUAN-71): Enforces strict CANONICALIZE -> HASH -> EXECUTE -> PERSIST order;
+  constructs canonical analytical state with deterministic lexicographical scenario ordering, cascade ordering, and
+  correlation matrix alignment; normalizes floats (-0.0 -> 0.0) and rejects non-finite values (NaN/Inf); produces
+  computationally collision-resistant SHA-256 fingerprints; introduces Alembic migration 0012 adding nullable
+  provenance columns (input_state_fingerprint, git_commit_sha, contract_version) to simulation_runs preserving historical
+  NULL compatibility; anchors engine_version to authoritative quantivis_core.__version__ ("0.1.0") with golden regression
+  re-anchoring invariants for numerical changes; and preserves transient in-memory isolation for What-If investment analysis.
+  (2) Runtime Protection (QUAN-70): Implements process-wide thread-safe singletons for SimulationLockProvider and
+  RateLimiterProvider; enforces ownership-safe 60s monotonic simulation locks preventing concurrent runs against the same
+  assessment (HTTP 409); enforces atomic evaluate-all -> commit-all sliding-window dual-dimension rate limits (User 5/min,
+  Org 15/min for persistent simulations; User 30/min, Org 60/min for What-If) returning HTTP 429 with integer Retry-After;
+  enforces hard 10,000 active-key ceiling with fail-closed admission and opportunistic stale-key cleanup; isolates What-If
+  from persistent simulation locks; and provides observable emergency bypass toggles (RATE_LIMITING_ENABLED, SIMULATION_LOCK_ENABLED).
