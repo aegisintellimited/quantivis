@@ -40,7 +40,7 @@ export function RegisterPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <div className="font-mono text-xs tracking-widest text-gold">[ MIN · ML · MAX ]</div>
-          <div className="mt-1 text-2xl font-semibold text-white">AEG-8</div>
+          <div className="mt-1 text-2xl font-semibold text-white">Quantivis</div>
           <div className="text-sm text-slate-400">Cyber Risk Quantification</div>
         </div>
 
