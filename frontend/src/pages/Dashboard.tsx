@@ -3,23 +3,22 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { createAssessment, fetchAssessments } from "../api/assessments";
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
+import { formatCurrency } from "../api/investmentAnalysis";
 import { ErrorState, LoadingState } from "../components/QueryState";
 import { useAuth } from "../context/AuthContext";
 
-/**
- * QUAN-48: the reachability piece the investigation found missing --
- * before this, no UI anywhere could create or list an assessment, so
- * even a working calibrate button was unreachable without a URL
- * obtained out-of-band. Additive: the existing "MILESTONE 1" card below
- * still accurately describes genuinely future work (EAL/heat-map/
- * control-ROI cards), so it stays untouched, not replaced.
- *
- * Every existing assessment links to /assessments/:id/review regardless
- * of status -- that page already branches correctly on whatever status
- * it finds (never-calibrated, rejected-to-draft, calibrated, approved),
- * so it's the one correct universal entry point, not something this
- * page needs to duplicate.
- */
+function getStatusBadgeClass(status: string) {
+  switch (status.toLowerCase()) {
+    case "approved":
+      return "rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-400";
+    case "calibrated":
+      return "rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-xs font-medium text-sky-400";
+    case "draft":
+    default:
+      return "rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-400";
+  }
+}
+
 export function DashboardPage() {
   const { currentUser } = useAuth();
   const membership = currentUser?.memberships?.[0];
@@ -46,6 +45,8 @@ export function DashboardPage() {
     },
   });
 
+  const latestAssessment = assessments && assessments.length > 0 ? assessments[0] : null;
+
   return (
     <div>
       <h1 className="text-2xl font-semibold text-white">
@@ -55,13 +56,57 @@ export function DashboardPage() {
         {membership?.organisation.name} &middot; signed in as {membership?.role.replace("_", " ")}
       </p>
 
+      {/* ACTIVE WORKSPACE POSTURE */}
       <div className="mt-8 rounded-xl border border-white/5 bg-surface-card p-6 shadow-card">
-        <div className="font-mono text-xs tracking-widest text-gold">MILESTONE 1</div>
-        <p className="mt-2 text-sm text-slate-300">
-          Project scaffolding and authentication are live. Expected Annual Loss, P95,
-          risk heat map and control ROI cards land here once the assessment flow
-          (Milestone 3) and engine integration (Milestone 4) are built.
-        </p>
+        <div className="font-mono text-xs tracking-widest text-gold">ACTIVE WORKSPACE POSTURE</div>
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="rounded-lg border border-white/5 bg-surface-raised p-3">
+            <div className="text-xs text-slate-400">Organisation</div>
+            <div className="mt-1 text-sm font-medium text-white truncate">
+              {membership?.organisation.name ?? "—"}
+            </div>
+            <div className="text-xs text-slate-500 truncate">
+              {membership?.organisation.industry || "General / Unspecified"}
+            </div>
+          </div>
+          <div className="rounded-lg border border-white/5 bg-surface-raised p-3">
+            <div className="text-xs text-slate-400">Assessments</div>
+            <div className="mt-1 font-mono text-base font-semibold text-white">
+              {assessments ? assessments.length : "—"}
+            </div>
+            <div className="text-xs text-slate-500">
+              {latestAssessment ? `Latest: ${latestAssessment.status}` : "None created"}
+            </div>
+          </div>
+          <div className="rounded-lg border border-white/5 bg-surface-raised p-3">
+            <div className="text-xs text-slate-400">Budget Ceiling</div>
+            <div className="mt-1 font-mono text-base font-semibold text-white truncate">
+              {latestAssessment?.annual_cyber_budget
+                ? formatCurrency(latestAssessment.annual_cyber_budget, "NGN")
+                : "Not set"}
+            </div>
+            <div className="text-xs text-slate-500">
+              {latestAssessment?.annual_cyber_budget ? "Active annual limit" : "No budget recorded"}
+            </div>
+          </div>
+          <div className="rounded-lg border border-white/5 bg-surface-raised p-3">
+            <div className="text-xs text-slate-400">Posture Status</div>
+            <div className="mt-1 text-sm font-semibold text-white">
+              {latestAssessment ? (
+                <span className={getStatusBadgeClass(latestAssessment.status)}>
+                  {latestAssessment.status.toUpperCase()}
+                </span>
+              ) : (
+                <span className="text-slate-500">DRAFT</span>
+              )}
+            </div>
+            <div className="text-xs text-slate-500">
+              {latestAssessment
+                ? `As of ${new Date(latestAssessment.created_at).toLocaleDateString()}`
+                : "Ready to initialize"}
+            </div>
+          </div>
+        </div>
       </div>
 
       <div className="mt-8 rounded-xl border border-white/5 bg-surface-card p-6 shadow-card">
@@ -97,14 +142,26 @@ export function DashboardPage() {
                 <li key={assessment.id}>
                   <Link
                     to={`/assessments/${assessment.id}/review`}
-                    className="flex items-center justify-between rounded-lg border border-white/5 bg-surface-raised px-4 py-3 text-sm hover:bg-navy-light"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-white/5 bg-surface-raised px-4 py-3 text-sm hover:bg-navy-light transition-colors"
                   >
-                    <span className="text-slate-200">
-                      Created {new Date(assessment.created_at).toLocaleDateString()}
-                    </span>
-                    <span className="rounded-full border border-white/10 px-2 py-0.5 text-xs uppercase tracking-wide text-slate-400">
-                      {assessment.status}
-                    </span>
+                    <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4">
+                      <span className="font-medium text-slate-200">
+                        Assessment &middot; {new Date(assessment.created_at).toLocaleDateString()}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        {assessment.annual_cyber_budget
+                          ? `Budget: ${formatCurrency(assessment.annual_cyber_budget, "NGN")}`
+                          : "Budget: Not set"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className={getStatusBadgeClass(assessment.status)}>
+                        {assessment.status}
+                      </span>
+                      <span className="text-xs font-medium text-accent hover:underline">
+                        Open &rarr;
+                      </span>
+                    </div>
                   </Link>
                 </li>
               ))}

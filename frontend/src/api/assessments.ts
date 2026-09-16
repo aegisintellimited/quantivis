@@ -120,6 +120,7 @@ export interface AssessmentSummaryOut {
   id: string;
   status: string;
   created_at: string;
+  annual_cyber_budget?: number | string | null;
 }
 
 export async function fetchAssessments(organisationId: string): Promise<AssessmentSummaryOut[]> {

@@ -74,8 +74,11 @@ describe("DashboardPage -- QUAN-48 reachability (real HTTP, no mocking)", () => 
     await waitFor(() => {
       expect(screen.getByText("No assessments yet. Create one to start the control maturity questionnaire.")).toBeInTheDocument();
     });
-    // Still describes genuinely future work, unchanged.
-    expect(screen.getByText("MILESTONE 1")).toBeInTheDocument();
+    // Active Workspace Posture replaces Milestone 1 scaffold
+    expect(screen.getByText("ACTIVE WORKSPACE POSTURE")).toBeInTheDocument();
+    expect(screen.queryByText("MILESTONE 1")).not.toBeInTheDocument();
+    expect(screen.getByText("Organisation")).toBeInTheDocument();
+    expect(screen.getByText("Budget Ceiling")).toBeInTheDocument();
   });
 
   it("lists a real, already-existing assessment for the caller's org", async () => {
@@ -93,6 +96,8 @@ describe("DashboardPage -- QUAN-48 reachability (real HTTP, no mocking)", () => 
         `/assessments/${assessmentId}/review`
       );
     });
+    expect(screen.getByText("Budget: Not set")).toBeInTheDocument();
+    expect(screen.getByText(/Open/i)).toBeInTheDocument();
   });
 
   it("creates a real assessment end-to-end and navigates to its questionnaire page", async () => {

@@ -5,10 +5,6 @@ import { useAuth } from "../context/AuthContext";
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard", icon: "◧", enabled: true },
-  { to: "/assessment", label: "Assessment", icon: "◫", enabled: false },
-  { to: "/results", label: "Results", icon: "◱", enabled: false },
-  { to: "/history", label: "History", icon: "◲", enabled: false },
-  { to: "/settings", label: "Settings", icon: "◳", enabled: false },
 ];
 
 function NavContent() {
@@ -56,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside className="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:w-64 border-r border-white/5 bg-navy px-4 py-6">
         <div className="mb-8 px-2">
           <div className="font-mono text-xs tracking-widest text-gold">[ MIN · ML · MAX ]</div>
-          <div className="mt-1 text-lg font-semibold text-white">AEG-8</div>
+          <div className="mt-1 text-lg font-semibold text-white">Quantivis</div>
           <div className="text-xs text-slate-400">Cyber Risk Quantification</div>
         </div>
         <nav className="flex flex-1 flex-col gap-1">
@@ -84,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <header className="md:hidden flex items-center justify-between border-b border-white/5 bg-navy px-4 py-3">
         <div>
           <div className="font-mono text-[10px] tracking-widest text-gold">[ MIN · ML · MAX ]</div>
-          <div className="text-base font-semibold text-white">AEG-8</div>
+          <div className="text-base font-semibold text-white">Quantivis</div>
         </div>
         <button
           onClick={logout}

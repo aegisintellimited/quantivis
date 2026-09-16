@@ -47,6 +47,7 @@ from app.calibration_reader import (
 )
 from app.database import get_db
 from app.deps import get_current_user
+from app.export import build_executive_export_csv, build_executive_export_json
 from app.investments import (
     InvalidControlCodeError,
     InvalidInvestmentDataError,
@@ -652,5 +653,40 @@ def evaluate_assessment_investment_analysis_v1(
         db=db,
         rate_limiter=rate_limiter,
     )
+
+
+@router.get("/{assessment_id}/export")
+@router_v1.get("/{assessment_id}/export")
+def export_assessment(
+    assessment_id: uuid.UUID,
+    format: str = "json",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    QUAN-68.1 Authoritative Executive Export.
+    Assembles authoritative assessment risk, financial, and attribution metrics
+    into either structured JSON or RFC 4180-compliant CSV.
+    """
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    fmt = format.lower().strip()
+    if fmt == "json":
+        data = build_executive_export_json(assessment, db)
+        return data
+    elif fmt == "csv":
+        csv_content = build_executive_export_csv(assessment, db)
+        return Response(
+            content=csv_content,
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f'attachment; filename="assessment-{assessment.id}-export.csv"'
+            },
+        )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported export format '{format}'. Supported formats: 'json', 'csv'.",
+        )
+
 
 
