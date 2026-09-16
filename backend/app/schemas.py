@@ -96,18 +96,13 @@ class AssessmentOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-# --- Assessment listing (QUAN-48) ---
+# --- Assessment listing (QUAN-48 / QUAN-69.2) ---
 
 class AssessmentSummaryOut(BaseModel):
-    """Deliberately minimal, same discipline as AssessmentOut: id,
-    status, created_at only -- enough for a list view (sorting,
-    identifying which assessment is which), not a general Assessment
-    representation. Does not reach into the Organisation-Profile/
-    Business-Impact columns on Assessment (QUAN-46/QUAN-47) -- nothing
-    populates them yet."""
     id: uuid.UUID
     status: str
     created_at: datetime
+    annual_cyber_budget: Decimal | None = None
 
     model_config = {"from_attributes": True}
 
@@ -120,6 +115,75 @@ class AssessmentCreateIn(BaseModel):
     always selects every applicable risk model, per
     AssessmentRiskModelSelection's own docstring)."""
     organisation_id: uuid.UUID
+
+
+# --- Assessment profile update & detail (QUAN-67.1) ---
+
+class AssessmentUpdateIn(BaseModel):
+    """
+    Authoritative request schema for Assessment profile and cyber budget mutation.
+    Uses true partial-update semantics with exclude_unset=True:
+    - Omitted field: untouched (not in model_fields_set)
+    - Explicit null: intentional None value, subject to field nullability
+    - Positive/non-negative constraints on financial and scale fields
+    """
+    industry: str | None = Field(default=None, max_length=255)
+    country: str | None = Field(default=None, max_length=255)
+    annual_revenue: Decimal | None = Field(default=None, ge=0)
+    employees: int | None = Field(default=None, ge=1)
+    customer_count: int | None = Field(default=None, ge=0)
+    business_units: str | None = None
+    cloud_providers: str | None = None
+    critical_applications: str | None = None
+    critical_third_parties: str | None = None
+    regulatory_frameworks: str | None = None
+    avg_revenue_per_day: Decimal | None = Field(default=None, ge=0)
+    max_tolerable_outage_hours: Decimal | None = Field(default=None, ge=0)
+    annual_cyber_budget: Decimal | None = Field(default=None, ge=0)
+
+
+class AssessmentDetailOut(BaseModel):
+    """
+    Authoritative response contract for Assessment Detail view.
+    Exposes full organisation profile, operational scale, cyber budget,
+    timestamps, and latest review signoff metadata.
+
+    IMPORTANT: Internal review notes are NOT part of the general AssessmentDetailOut
+    contract and are strictly omitted to protect internal review deliberation.
+    """
+    id: uuid.UUID
+    organisation_id: uuid.UUID
+    knowledge_base_version_id: uuid.UUID
+    status: str
+
+    # Profile & Context Metadata
+    industry: str | None = None
+    country: str | None = None
+    business_units: str | None = None
+    cloud_providers: str | None = None
+    critical_applications: str | None = None
+    critical_third_parties: str | None = None
+    regulatory_frameworks: str | None = None
+
+    # Operational Scale Metrics
+    annual_revenue: Decimal | None = None
+    employees: int | None = None
+    customer_count: int | None = None
+    avg_revenue_per_day: Decimal | None = None
+    max_tolerable_outage_hours: Decimal | None = None
+
+    # Financial Planning Constraint
+    annual_cyber_budget: Decimal | None = None
+
+    # Timestamps
+    created_at: datetime
+    updated_at: datetime
+
+    # Review Signoff Metadata (executive/audit context; NO internal review notes)
+    reviewed_by_name: str | None = None
+    reviewed_at: datetime | None = None
+
+    model_config = {"from_attributes": True}
 
 
 # --- Review Gate (QUAN-14, backend slice) ---
