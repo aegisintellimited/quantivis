@@ -39,7 +39,7 @@ from app.control_contribution import compute_control_contribution
 from app.investment_analysis import calculate_remaining_budget_headroom
 from app.investments import list_investments
 from app.knowledge_models import KnowledgeBaseVersion
-from app.models import User
+from app.models import Organisation, User
 from app.programme_value import compute_programme_value
 from app.simulation_reader import (
     NoSimulationRunExistsError,
@@ -48,6 +48,10 @@ from app.simulation_reader import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class ExportAssemblyError(Exception):
+    """Raised when an authoritative analytical component required for export fails."""
 
 
 def build_executive_export_json(assessment: Assessment, db: Session) -> dict[str, Any]:
@@ -71,10 +75,14 @@ def build_executive_export_json(assessment: Assessment, db: Session) -> dict[str
         reviewed_by_name = reviewer.full_name or reviewer.email if reviewer else None
         reviewed_at = latest_review.reviewed_at.isoformat() if latest_review.reviewed_at else None
 
+    org = db.get(Organisation, assessment.organisation_id) if assessment.organisation_id else None
+    organisation_name = org.name if org else None
+
     # 2. Assessment Profile Context
     assessment_data = {
         "id": str(assessment.id),
         "organisation_id": str(assessment.organisation_id),
+        "organisation_name": organisation_name,
         "knowledge_base_version_id": str(assessment.knowledge_base_version_id),
         "status": assessment.status,
         "industry": assessment.industry,
@@ -167,50 +175,56 @@ def build_executive_export_json(assessment: Assessment, db: Session) -> dict[str
     if simulation_run:
         try:
             pv = compute_programme_value(db, assessment)
-            budget_headroom_val = None
-            if assessment.annual_cyber_budget is not None:
+        except Exception as exc:
+            logger.exception("Failed to compute authoritative programme value for assessment %s", assessment.id)
+            raise ExportAssemblyError("Authoritative programme value computation failed.") from exc
+
+        budget_headroom_val = None
+        if assessment.annual_cyber_budget is not None:
+            try:
                 budget_headroom_val = calculate_remaining_budget_headroom(
                     annual_cyber_budget=assessment.annual_cyber_budget,
                     committed_actual_spend=pv.investment_summary.annualised_actual_investment,
                 )
+            except Exception as exc:
+                logger.exception("Failed to calculate budget headroom for assessment %s", assessment.id)
+                raise ExportAssemblyError("Authoritative budget headroom calculation failed.") from exc
 
-            prog_value_data = {
-                "reporting_currency": pv.reporting_currency,
-                "exposure": {
-                    "baseline_eal": pv.baseline_exposure.eal_mean if pv.baseline_exposure else None,
-                    "residual_eal": pv.residual_exposure.eal_mean if pv.residual_exposure else None,
+        prog_value_data = {
+            "reporting_currency": pv.reporting_currency,
+            "exposure": {
+                "baseline_eal": pv.baseline_exposure.eal_mean if pv.baseline_exposure else None,
+                "residual_eal": pv.residual_exposure.eal_mean if pv.residual_exposure else None,
+            },
+            "risk_reduction": {
+                "estimated_financial_risk_reduction": pv.risk_reduction.estimated_financial_risk_reduction if pv.risk_reduction else None,
+                "delta_p95": pv.risk_reduction.delta_p95 if pv.risk_reduction else None,
+                "delta_p99": pv.risk_reduction.delta_p99 if pv.risk_reduction else None,
+            },
+            "investments": {
+                "actual_investments_count": pv.investment_summary.actual_investments_count,
+                "reference_investments_count": pv.investment_summary.reference_investments_count,
+                "annualised_actual_spend": float(pv.investment_summary.annualised_actual_investment),
+                "annualised_actual_opex": float(pv.investment_summary.annualised_actual_opex),
+                "annualised_actual_capex": float(pv.investment_summary.annualised_actual_capex),
+                "non_matching_annualised_actual_spend": {
+                    k: float(v) for k, v in pv.investment_summary.non_matching_annualised_actual_spend.items()
                 },
-                "risk_reduction": {
-                    "estimated_financial_risk_reduction": pv.risk_reduction.estimated_financial_risk_reduction if pv.risk_reduction else None,
-                    "delta_p95": pv.risk_reduction.delta_p95 if pv.risk_reduction else None,
-                    "delta_p99": pv.risk_reduction.delta_p99 if pv.risk_reduction else None,
+                "annualised_reference_cost_by_currency": {
+                    k: float(v) for k, v in pv.investment_summary.annualised_reference_cost_by_currency.items()
                 },
-                "investments": {
-                    "actual_investments_count": pv.investment_summary.actual_investments_count,
-                    "reference_investments_count": pv.investment_summary.reference_investments_count,
-                    "annualised_actual_spend": float(pv.investment_summary.annualised_actual_investment),
-                    "annualised_actual_opex": float(pv.investment_summary.annualised_actual_opex),
-                    "annualised_actual_capex": float(pv.investment_summary.annualised_actual_capex),
-                    "non_matching_annualised_actual_spend": {
-                        k: float(v) for k, v in pv.investment_summary.non_matching_annualised_actual_spend.items()
-                    },
-                    "annualised_reference_cost_by_currency": {
-                        k: float(v) for k, v in pv.investment_summary.annualised_reference_cost_by_currency.items()
-                    },
-                },
-                "programme_value": {
-                    "modelled_net_programme_value": float(pv.programme_value.modelled_net_programme_value) if pv.programme_value.modelled_net_programme_value is not None else None,
-                    "cost_effectiveness": float(pv.programme_value.cost_effectiveness) if pv.programme_value.cost_effectiveness is not None else None,
-                    "cost_effectiveness_ratio": float(pv.programme_value.cost_effectiveness_ratio) if pv.programme_value.cost_effectiveness_ratio is not None else None,
-                    "qualifier": pv.programme_value.qualifier,
-                },
-                "budget_headroom": {
-                    "annual_cyber_budget": float(assessment.annual_cyber_budget) if assessment.annual_cyber_budget is not None else None,
-                    "remaining_budget_headroom": float(budget_headroom_val) if budget_headroom_val is not None else None,
-                },
-            }
-        except Exception as e:
-            logger.warning("Could not compute programme value for export: %s", e)
+            },
+            "programme_value": {
+                "modelled_net_programme_value": float(pv.programme_value.modelled_net_programme_value) if pv.programme_value.modelled_net_programme_value is not None else None,
+                "cost_effectiveness": float(pv.programme_value.cost_effectiveness) if pv.programme_value.cost_effectiveness is not None else None,
+                "cost_effectiveness_ratio": float(pv.programme_value.cost_effectiveness_ratio) if pv.programme_value.cost_effectiveness_ratio is not None else None,
+                "qualifier": pv.programme_value.qualifier,
+            },
+            "budget_headroom": {
+                "annual_cyber_budget": float(assessment.annual_cyber_budget) if assessment.annual_cyber_budget is not None else None,
+                "remaining_budget_headroom": float(budget_headroom_val) if budget_headroom_val is not None else None,
+            },
+        }
 
     # 6. Recorded Security Investments
     raw_investments = list_investments(db, assessment)
@@ -238,20 +252,22 @@ def build_executive_export_json(assessment: Assessment, db: Session) -> dict[str
     if simulation_run:
         try:
             cc = compute_control_contribution(db, assessment)
-            control_contribution_data = {
-                "reporting_currency": cc.reporting_currency,
-                "programme_delta_eal": cc.programme_delta_eal,
-                "sum_eligible_marginal_contributions": cc.sum_eligible_marginal_contributions,
-                "sum_raw_marginal_contributions": cc.sum_raw_marginal_contributions,
-                "unallocated_programme_interaction_effect": cc.unallocated_programme_interaction_effect,
-                "unallocated_programme_interaction_share": cc.unallocated_programme_interaction_share,
-                "attribution_status": cc.attribution_status,
-                "attribution_reason": cc.attribution_reason,
-                "domains": [d.model_dump() for d in cc.domains],
-                "controls": [c.model_dump() for c in cc.controls],
-            }
-        except Exception as e:
-            logger.warning("Could not compute control contribution for export: %s", e)
+        except Exception as exc:
+            logger.exception("Failed to compute authoritative control contribution for assessment %s", assessment.id)
+            raise ExportAssemblyError("Authoritative control contribution computation failed.") from exc
+
+        control_contribution_data = {
+            "reporting_currency": cc.reporting_currency,
+            "programme_delta_eal": cc.programme_delta_eal,
+            "sum_eligible_marginal_contributions": cc.sum_eligible_marginal_contributions,
+            "sum_raw_marginal_contributions": cc.sum_raw_marginal_contributions,
+            "unallocated_programme_interaction_effect": cc.unallocated_programme_interaction_effect,
+            "unallocated_programme_interaction_share": cc.unallocated_programme_interaction_share,
+            "attribution_status": cc.attribution_status,
+            "attribution_reason": cc.attribution_reason,
+            "domains": [d.model_dump() for d in cc.domains],
+            "controls": [c.model_dump() for c in cc.controls],
+        }
 
     return {
         "export_version": "1.0",
