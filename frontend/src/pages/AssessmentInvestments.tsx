@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 
+import { AssessmentSubNav } from "../components/AssessmentSubNav";
 import { SecurityInvestmentsPanel } from "../components/SecurityInvestmentsPanel";
 
 /**
@@ -16,6 +17,7 @@ export function AssessmentInvestmentsPage() {
 
   return (
     <div>
+      <AssessmentSubNav />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">

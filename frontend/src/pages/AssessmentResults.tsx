@@ -9,6 +9,7 @@ import { LossFigure } from "../components/LossFigure";
 import { ProgrammeValueDashboard } from "../components/ProgrammeValueDashboard";
 import { ErrorState, LoadingState } from "../components/QueryState";
 import { ScenarioResultCard } from "../components/ScenarioResultCard";
+import { AssessmentSubNav } from "../components/AssessmentSubNav";
 import { SimulationTriggerPanel } from "../components/SimulationTriggerPanel";
 
 /**
@@ -55,6 +56,7 @@ export function AssessmentResultsPage() {
 
   return (
     <div>
+      <AssessmentSubNav />
       {noSimulationYet || !data ? (
         <div className="rounded-xl border border-white/10 bg-surface-raised p-6 text-sm text-slate-200">
           <p className="font-medium text-slate-100">No simulation has been run yet</p>
