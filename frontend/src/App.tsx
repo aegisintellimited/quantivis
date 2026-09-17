@@ -8,6 +8,7 @@ import { AssessmentQuestionnairePage } from "./pages/AssessmentQuestionnaire";
 import { AssessmentResultsPage } from "./pages/AssessmentResults";
 import { AssessmentReviewPage } from "./pages/AssessmentReview";
 import { DashboardPage } from "./pages/Dashboard";
+import { ExecutiveReportPage } from "./pages/ExecutiveReport";
 import { LoginPage } from "./pages/Login";
 import { RegisterPage } from "./pages/Register";
 
@@ -72,6 +73,16 @@ export default function App() {
           <ProtectedRoute>
             <AppShell>
               <AssessmentInvestmentAnalysisPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/assessments/:id/executive-summary"
+        element={
+          <ProtectedRoute>
+            <AppShell>
+              <ExecutiveReportPage />
             </AppShell>
           </ProtectedRoute>
         }

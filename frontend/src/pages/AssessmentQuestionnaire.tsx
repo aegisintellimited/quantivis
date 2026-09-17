@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchAssessmentControls, submitControlResponses, type MaturityLevel } from "../api/questionnaire";
+import { AssessmentSubNav } from "../components/AssessmentSubNav";
 import { ErrorState, LoadingState } from "../components/QueryState";
 
 /**
@@ -73,6 +74,7 @@ export function AssessmentQuestionnairePage() {
 
   return (
     <div>
+      <AssessmentSubNav />
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-white">Control Maturity Questionnaire</h1>

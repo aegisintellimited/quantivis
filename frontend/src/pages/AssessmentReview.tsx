@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 
 import { fetchAssessment, fetchAssessmentCalibration } from "../api/assessments";
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
+import { AssessmentSubNav } from "../components/AssessmentSubNav";
 import { CalibrateTriggerPanel } from "../components/CalibrateTriggerPanel";
 import { CalibrationResult } from "../components/CalibrationResult";
 import { ErrorState, LoadingState } from "../components/QueryState";
@@ -58,7 +59,9 @@ export function AssessmentReviewPage() {
     const classified = classifyApiError(error);
     if (assessmentQuery.data && classified.kind === "NOT_FOUND") {
       return (
-        <div className="rounded-xl border border-white/10 bg-surface-raised p-4 text-sm text-slate-200">
+        <div>
+          <AssessmentSubNav />
+          <div className="rounded-xl border border-white/10 bg-surface-raised p-4 text-sm text-slate-200">
           <p className="font-medium text-slate-100">Not yet calibrated</p>
           <p className="mt-1">
             This assessment hasn't been calibrated yet. Answer the control maturity questionnaire, then calibrate,
@@ -78,7 +81,8 @@ export function AssessmentReviewPage() {
             }}
           />
         </div>
-      );
+      </div>
+    );
     }
     return <ErrorState error={classified} />;
   }
@@ -89,6 +93,7 @@ export function AssessmentReviewPage() {
 
   return (
     <div>
+      <AssessmentSubNav />
       {data.status === "draft" && (
         <div className="mb-6 rounded-xl border border-gold/40 bg-gold/10 p-4 text-sm text-slate-200">
           <p className="font-medium text-gold">Returned to draft</p>

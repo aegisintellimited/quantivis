@@ -19,6 +19,7 @@ import {
   ProposalBuilder,
   ProposalItemState,
 } from "../components/InvestmentAnalysis/ProposalBuilder";
+import { AssessmentSubNav } from "../components/AssessmentSubNav";
 import { ErrorState, LoadingState } from "../components/QueryState";
 
 /**
@@ -234,6 +235,7 @@ export function AssessmentInvestmentAnalysisPage() {
 
   return (
     <div className="space-y-8" data-testid="investment-analysis-page">
+      <AssessmentSubNav />
       {/* Contextual Header & Cross-Navigation */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/5 pb-4">
         <div>
