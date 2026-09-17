@@ -33,7 +33,11 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
-from app.assessment_models import Assessment, AssessmentRiskModelSelection
+from app.assessment_models import (
+    Assessment,
+    AssessmentRiskModelSelection,
+    CalibrationReview,
+)
 from app.calibration_engine import (
     AssessmentNotDraftError,
     CalibrationError,
@@ -74,8 +78,10 @@ from app.programme_value import compute_programme_value
 from app.schemas import (
     AssessmentControlContributionOut,
     AssessmentCreateIn,
+    AssessmentDetailOut,
     AssessmentOut,
     AssessmentSummaryOut,
+    AssessmentUpdateIn,
     ControlResponsesIn,
     ProgrammeValueOut,
     ReviewDecisionIn,
@@ -231,13 +237,108 @@ def list_assessments(
     )
 
 
-@router.get("/{assessment_id}", response_model=AssessmentOut)
+GROUP_B_OPERATIONAL_SCALE_FIELDS = {
+    "annual_revenue",
+    "avg_revenue_per_day",
+    "max_tolerable_outage_hours",
+    "employees",
+    "customer_count",
+}
+
+
+def _build_assessment_detail_out(assessment: Assessment, db: Session) -> AssessmentDetailOut:
+    latest_review = (
+        db.query(CalibrationReview)
+        .filter(CalibrationReview.assessment_id == assessment.id)
+        .order_by(CalibrationReview.reviewed_at.desc())
+        .first()
+    )
+    reviewed_by_name = None
+    reviewed_at = None
+    if latest_review:
+        reviewer = db.get(User, latest_review.reviewed_by)
+        reviewed_by_name = reviewer.full_name or reviewer.email if reviewer else None
+        reviewed_at = latest_review.reviewed_at
+
+    return AssessmentDetailOut(
+        id=assessment.id,
+        organisation_id=assessment.organisation_id,
+        knowledge_base_version_id=assessment.knowledge_base_version_id,
+        status=assessment.status,
+        industry=assessment.industry,
+        country=assessment.country,
+        business_units=assessment.business_units,
+        cloud_providers=assessment.cloud_providers,
+        critical_applications=assessment.critical_applications,
+        critical_third_parties=assessment.critical_third_parties,
+        regulatory_frameworks=assessment.regulatory_frameworks,
+        annual_revenue=assessment.annual_revenue,
+        employees=assessment.employees,
+        customer_count=assessment.customer_count,
+        avg_revenue_per_day=assessment.avg_revenue_per_day,
+        max_tolerable_outage_hours=assessment.max_tolerable_outage_hours,
+        annual_cyber_budget=assessment.annual_cyber_budget,
+        created_at=assessment.created_at,
+        updated_at=assessment.updated_at,
+        reviewed_by_name=reviewed_by_name,
+        reviewed_at=reviewed_at,
+    )
+
+
+@router.get("/{assessment_id}")
 def read_assessment(
     assessment_id: uuid.UUID,
+    detail: bool = False,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AssessmentDetailOut | AssessmentOut:
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    if detail:
+        return _build_assessment_detail_out(assessment, db)
+    return AssessmentOut.model_validate(assessment)
+
+
+@router.patch("/{assessment_id}", response_model=AssessmentDetailOut)
+@router_v1.patch("/{assessment_id}", response_model=AssessmentDetailOut)
+def patch_assessment(
+    assessment_id: uuid.UUID,
+    payload: AssessmentUpdateIn,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return _load_assessment_for_user(assessment_id, user, db)
+    """
+    QUAN-67.2: Assessment Profile & Cyber Budget update endpoint.
+    - Authenticated and tenant-scoped.
+    - RBAC: ADMINISTRATOR, CISO, RISK_ANALYST permitted; EXECUTIVE rejected (403).
+    - True partial-update semantics (exclude_unset=True).
+    - Post-approval governance: Group B operational scale fields are locked after approval (409).
+    - Annual cyber budget (Group A) and informational metadata (Group C) remain editable.
+    - Does NOT expose internal review notes.
+    """
+    assessment = _load_assessment_for_user(assessment_id, user, db)
+    _require_role(user, assessment.organisation_id, Role.ADMINISTRATOR, Role.CISO, Role.RISK_ANALYST)
+
+    update_data = payload.model_dump(exclude_unset=True)
+    if not update_data:
+        return _build_assessment_detail_out(assessment, db)
+
+    # Post-approval governance: Group B operational scale is locked on approved assessments
+    if assessment.status == "approved":
+        attempted_group_b = set(update_data.keys()) & GROUP_B_OPERATIONAL_SCALE_FIELDS
+        if attempted_group_b:
+            fields_str = ", ".join(sorted(attempted_group_b))
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot modify operational scale assumptions ({fields_str}) on an approved assessment. Operational scale fields are locked after approval.",
+            )
+
+    for field_name, value in update_data.items():
+        setattr(assessment, field_name, value)
+
+    db.commit()
+    db.refresh(assessment)
+
+    return _build_assessment_detail_out(assessment, db)
 
 
 @router.get("/{assessment_id}/controls", response_model=list[ControlOut])
