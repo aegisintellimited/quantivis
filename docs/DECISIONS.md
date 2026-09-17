@@ -141,3 +141,19 @@ Record significant engineering decisions in chronological order.
   Org 15/min for persistent simulations; User 30/min, Org 60/min for What-If) returning HTTP 429 with integer Retry-After;
   enforces hard 10,000 active-key ceiling with fail-closed admission and opportunistic stale-key cleanup; isolates What-If
   from persistent simulation locks; and provides observable emergency bypass toggles (RATE_LIMITING_ENABLED, SIMULATION_LOCK_ENABLED).
+
+---
+
+## Documentation v1.0 governance
+
+The documents under the v1.0 documentation set are maintained as current synthesis, not as replacements for the ADRs above.
+
+- `docs/ARCHITECTURE.md` — current architecture synthesis.
+- `docs/METHODOLOGY.md` — current analytical methodology.
+- `docs/DATA_MODEL.md` — current persisted data-model reference.
+- `docs/ROADMAP.md` — current product direction.
+- `docs/DECISIONS.md` — chronological decision index and ADR references.
+
+Historical documentation is preserved under `docs/versions/v0.1/` for lineage. When a current document conflicts with an ADR, the ADR remains authoritative for the decision itself; the current synthesis should then be reconciled rather than silently overriding the record.
+
+Linear remains the authoritative implementation backlog and delivery record.
