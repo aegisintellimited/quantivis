@@ -1,110 +1,185 @@
-# AEG-8 Cyber Risk Quantification Portal
+# Quantivis
 
-A web front end for the existing FAIR-based Cyber Loss Quantification
-Monte Carlo engine. The simulation mathematics are never rewritten — this
-portal replaces the Excel workbook as the way business users interact
-with the engine.
+**Cyber Risk Quantification & Security Programme Decision Support**
 
-## Milestone status
+Quantivis is a FAIR-based cyber risk quantification platform designed to express cyber risk in financial terms and connect that risk to the security programme managing it.
 
-- [x] **Milestone 1 — Project scaffolding.** React + FastAPI + PostgreSQL,
-      JWT authentication, organisation membership with roles
-      (Executive / CISO / Risk Analyst / Administrator). **You are here.**
-- [ ] Milestone 2 — `aegis_core` extraction from the existing engine into a
-      typed, Excel-independent package, with a golden-master regression
-      suite against the current workbook.
-- [ ] Milestone 3 — Assessment form, database schema, and the
-      maturity-to-FAIR mapping layer (fixed scenario set for the MVP).
-- [ ] Milestone 4 — Engine integration: async simulation jobs, persisted
-      results.
-- [ ] Milestone 5 — Dashboard, charts, assessment history, responsive UI.
+> **Quantivis should measure the financial value of cybersecurity as a programme.**
 
-## Architecture
+## What Quantivis answers
 
+Quantivis is built around four connected questions:
+
+1. **What is our inherent cyber risk?**
+2. **What residual risk remains after our current security programme?**
+3. **What has our security programme achieved, financially, and what did it cost?**
+4. **What could change if we make a prospective security investment?**
+
+The platform expresses these questions through FAIR-based Monte Carlo analysis, Programme Value, Control Contribution and prospective Investment Analysis.
+
+## Core analytical flow
+
+```text
+Assessment
+    ↓
+Knowledge Base
+    ↓
+Calibration Engine
+    ↓
+Review Gate
+    ↓
+Quantivis Core
+    ↓
+Programme Value / Control Contribution
+    ↓
+Decision Analytics
+    ↓
+Executive Reporting
 ```
-React (Vite, TS, Tailwind)
-        |
-FastAPI (Pydantic, SQLAlchemy)
-        |
-PostgreSQL
+
+There is one authoritative risk engine. The application orchestrates the analytical workflow but does not recreate the risk mathematics in the frontend or in competing services.
+
+## Current capabilities
+
+### Risk Quantification
+
+FAIR-based inherent and residual risk modelling using the authoritative Monte Carlo engine.
+
+Canonical regression configuration:
+
+```text
+Seed:        42
+Trials:      10,000
+Correlation: enabled
 ```
 
-The Python simulation engine is called as a service from the backend,
-never duplicated or reimplemented — see `aegis_core` in Milestone 2.
+### Programme Value
 
-## Repository layout
+Quantivis compares baseline and residual exposure with actual annualised security investment.
 
+```text
+Estimated Financial Risk Reduction
+= Baseline EAL − Residual EAL
+
+Modelled Net Programme Value
+= Estimated Financial Risk Reduction
+− Annualised Actual Security Investment
+
+Cost Effectiveness
+= Estimated Financial Risk Reduction
+÷ Annualised Actual Security Investment
 ```
-aeg8-portal/
-├── docker-compose.yml
+
+These are modelled financial measures, not claims of historical cash savings. Results are reported gross of insurance recovery.
+
+### Control Contribution
+
+Controls are evaluated using marginal Leave-One-Out analysis to provide **Relative Contribution**. Quantivis does not claim that a control caused a specific amount of financial risk reduction. Non-additive programme interaction is preserved explicitly.
+
+### Investment Analysis
+
+Prospective analysis evaluates proposed control changes as a unified future security state.
+
+```text
+Current Residual State
+    ↓
+Proposed Control / Controls
+    ↓
+Future Security State
+    ↓
+Future Risk Simulation
+    ↓
+Estimated Financial Risk Reduction
+    ↓
+Prospective Cost
+    ↓
+Modelled Net Benefit
+    ↓
+Cost Effectiveness
+    ↓
+Budget Impact
+```
+
+A portfolio is evaluated as one unified future state and one simulation; individual control results are not simply added together. Prospective costs remain separate from actual security investment accounting.
+
+## Trust, provenance and verification
+
+Quantivis treats analytical trust as part of the product rather than an afterthought.
+
+The platform includes:
+
+- versioned Knowledge Base content;
+- explicit human Review Gate;
+- deterministic golden regression contracts;
+- analytical engine/version provenance;
+- implementation Git SHA and input-state fingerprinting;
+- reproducibility controls;
+- runtime simulation locking and rate limiting;
+- tenant-aware authorisation;
+- explicit financial and epistemic boundaries.
+
+Verification distinguishes **Implemented**, **Tested**, **Verified**, **Architecturally Accepted** and **Closed**. Remote merge evidence is part of milestone closure.
+
+## Documentation
+
+The current documentation set lives under `docs/`:
+
+- [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) — current architecture synthesis.
+- [`METHODOLOGY.md`](docs/METHODOLOGY.md) — analytical methodology.
+- [`DATA_MODEL.md`](docs/DATA_MODEL.md) — current data model and ownership boundaries.
+- [`ROADMAP.md`](docs/ROADMAP.md) — product direction.
+- [`DECISIONS.md`](docs/DECISIONS.md) — engineering decision index.
+- [`adr/`](docs/adr/) — formal Architecture Decision Records.
+- [`versions/`](docs/versions/) — historical documentation snapshots.
+
+Documentation v0.1 is preserved for lineage. Documentation v1.0 is the current product and architecture synthesis.
+
+## Repository structure
+
+```text
+quantivis/
 ├── backend/
-│   ├── app/
-│   │   ├── main.py          FastAPI app + router registration
-│   │   ├── config.py        Settings (env-driven)
-│   │   ├── database.py      SQLAlchemy engine/session
-│   │   ├── models.py        User, Organisation, OrganisationMembership
-│   │   ├── schemas.py       Pydantic request/response models
-│   │   ├── security.py      Password hashing, JWT
-│   │   ├── deps.py          Auth dependency (get_current_user)
-│   │   └── routers/
-│   │       ├── auth.py            /api/auth/register, /login, /me
-│   │       └── organisations.py   /api/organisations
-│   ├── alembic/              Migrations
-│   ├── tests/
-│   │   └── test_auth.py     Auth flow smoke tests (SQLite, no Docker needed)
-│   └── requirements.txt
-└── frontend/
-    └── src/
-        ├── api/client.ts             Axios client, auth token injection
-        ├── context/AuthContext.tsx   Token + current-user state
-        ├── components/
-        │   ├── AppShell.tsx          Sidebar (desktop) / bottom nav (mobile)
-        │   └── ProtectedRoute.tsx
-        └── pages/
-            ├── Login.tsx
-            ├── Register.tsx
-            └── Dashboard.tsx         Placeholder — populated in Milestone 5
+│   ├── app/                 FastAPI application and domain services
+│   ├── alembic/             Database migrations
+│   ├── quantivis_core/      Authoritative FAIR Monte Carlo engine
+│   └── tests/               Backend and analytical regression tests
+├── frontend/                React + TypeScript application
+├── docs/                    Architecture, methodology, data model and decisions
+├── docker-compose.yml       Local/deployment orchestration
+└── .env.example             Environment configuration template
 ```
 
-## Running locally with Docker
+## Technology
+
+- **Backend:** Python, FastAPI, Pydantic, SQLAlchemy
+- **Database:** PostgreSQL
+- **Frontend:** React, TypeScript, Vite, Tailwind
+- **Analytics:** FAIR-based Monte Carlo simulation in `quantivis_core`
+- **Deployment:** Docker Compose
+
+Quantivis follows a modular-monolith architecture. Components have explicit domain boundaries, but the system is not prematurely fragmented into microservices.
+
+## Local development
+
+### Docker
 
 ```bash
-cp .env.example .env      # edit JWT_SECRET_KEY for anything beyond local dev
+cp .env.example .env
 docker compose up --build
 ```
 
-- Frontend: http://localhost:5173
-- Backend API docs (Swagger): http://localhost:8000/docs
-- Postgres: localhost:5432 (user `aeg8`, password `aeg8_dev_password`, db `aeg8`)
-
-Alembic migrations run automatically on backend container start
-(`alembic upgrade head`, then `uvicorn --reload`).
-
-## Running the backend without Docker
+### Backend
 
 ```bash
 cd backend
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
-export DATABASE_URL=postgresql+psycopg://aeg8:aeg8_dev_password@localhost:5432/aeg8
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-## Running the backend test suite
-
-```bash
-cd backend
-pip install pytest httpx
-python3 -m pytest tests/ -v
-```
-
-These tests run against an in-memory SQLite database, so they need no
-Docker or Postgres — useful for quick iteration. Integration tests against
-real Postgres are added once there's more business logic to test (from
-Milestone 3 onward).
-
-## Running the frontend without Docker
+### Frontend
 
 ```bash
 cd frontend
@@ -112,26 +187,37 @@ npm install
 npm run dev
 ```
 
-## A known constraint carried over from the engine (read before Milestone 2)
+### Tests
 
-The simulation engine's random draws are **data-dependent**, not purely
-seed-dependent: cascade-rule draws are skipped when nothing triggers them,
-and per-scenario draw shapes depend on simulated event counts. This means
-**scenario and cascade-rule ordering is part of the frozen numerical
-contract.** When `aegis_core` reads from Postgres in Milestone 2, it must
-sort scenarios and cascade rules by an explicit sequence number — not
-insertion order or primary key — or golden-master comparisons against the
-current workbook will silently diverge even though nothing is "wrong."
+Backend:
 
-## Known fix applied to the source workbook
+```bash
+cd backend
+python3 -m pytest tests/ -v
+```
 
-`Cascade Rules` previously contained two rows for
-Ransomware → Core Banking Outage (uplift 0.004 and 0.4, stacking
-additively to 0.404). The 0.004 row has been removed; 0.4 is the
-retained, confirmed value. If a newer copy of the workbook is substituted
-later, check this hasn't silently reappeared.
+Frontend:
 
-## Environment variables
+```bash
+cd frontend
+npm test
+npm run build
+```
 
-See `.env.example`. `JWT_SECRET_KEY` in particular must be replaced with a
-real secret before anything beyond local development.
+Use the repository documentation and test configuration for the authoritative environment and database details rather than relying on historical setup examples.
+
+## Product boundaries
+
+Quantivis deliberately avoids:
+
+- a second or competing risk engine;
+- unsupported causal claims about controls;
+- treating vulnerability counts as financial loss without FAIR context;
+- silently converting prospective costs into actual accounting records;
+- net-of-insurance MVP reporting;
+- premature microservice decomposition;
+- optimisation before the decision-analysis foundation demonstrates a need for it.
+
+## Status
+
+Quantivis is in its commercial MVP phase. The analytical foundation, Programme Value, Control Contribution, prospective Investment Analysis, provenance, runtime protection and executive reporting foundations are implemented. Current work should prioritise commercial usability, analytical trust and production robustness.
