@@ -132,3 +132,62 @@ export async function createAssessment(organisationId: string): Promise<Assessme
   const { data } = await apiClient.post("/api/assessments", { organisation_id: organisationId });
   return data as AssessmentOut;
 }
+
+/**
+ * QUAN-67.1 / QUAN-67.2: Assessment Detail contract.
+ * Exposes full profile context, operational scale, budget ceiling, timestamps,
+ * and review signoff metadata. Deliberately excludes internal deliberation notes.
+ */
+export interface AssessmentDetailOut {
+  id: string;
+  organisation_id: string;
+  knowledge_base_version_id: string;
+  status: string;
+  industry?: string | null;
+  country?: string | null;
+  business_units?: string | null;
+  cloud_providers?: string | null;
+  critical_applications?: string | null;
+  critical_third_parties?: string | null;
+  regulatory_frameworks?: string | null;
+  annual_revenue?: number | string | null;
+  employees?: number | null;
+  customer_count?: number | null;
+  avg_revenue_per_day?: number | string | null;
+  max_tolerable_outage_hours?: number | string | null;
+  annual_cyber_budget?: number | string | null;
+  created_at: string;
+  updated_at: string;
+  reviewed_by_name?: string | null;
+  reviewed_at?: string | null;
+}
+
+export interface AssessmentUpdateIn {
+  industry?: string | null;
+  country?: string | null;
+  annual_revenue?: number | string | null;
+  employees?: number | null;
+  customer_count?: number | null;
+  business_units?: string | null;
+  cloud_providers?: string | null;
+  critical_applications?: string | null;
+  critical_third_parties?: string | null;
+  regulatory_frameworks?: string | null;
+  avg_revenue_per_day?: number | string | null;
+  max_tolerable_outage_hours?: number | string | null;
+  annual_cyber_budget?: number | string | null;
+}
+
+export async function fetchAssessmentDetail(assessmentId: string): Promise<AssessmentDetailOut> {
+  const { data } = await apiClient.get(`/api/assessments/${assessmentId}`, { params: { detail: true } });
+  return data as AssessmentDetailOut;
+}
+
+export async function updateAssessment(
+  assessmentId: string,
+  payload: AssessmentUpdateIn
+): Promise<AssessmentDetailOut> {
+  const { data } = await apiClient.patch(`/api/assessments/${assessmentId}`, payload);
+  return data as AssessmentDetailOut;
+}
+
