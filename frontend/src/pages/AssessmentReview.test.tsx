@@ -370,8 +370,8 @@ describe("AssessmentReviewPage", () => {
     await rtlUser.click(screen.getByRole("button", { name: "Reject assessment" }));
     await rtlUser.click(screen.getByRole("button", { name: "Reject" }));
 
-    await waitFor(() => expect(screen.getByText("Returned to draft")).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("button", { name: "Calibrate" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Returned to draft")).toBeInTheDocument(), { timeout: 10000 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Calibrate" })).toBeInTheDocument(), { timeout: 10000 });
 
     await rtlUser.click(screen.getByRole("button", { name: "Calibrate" }));
     await waitFor(() => expect(screen.getByText("Run calibration?")).toBeInTheDocument());

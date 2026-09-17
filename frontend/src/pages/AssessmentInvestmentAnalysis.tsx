@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -40,6 +40,7 @@ import { ErrorState, LoadingState } from "../components/QueryState";
  */
 export function AssessmentInvestmentAnalysisPage() {
   const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
 
   const [proposedControls, setProposedControls] = useState<ProposalItemState[]>([]);
   const [analysisResult, setAnalysisResult] = useState<InvestmentAnalysisOut | null>(null);
@@ -204,6 +205,7 @@ export function AssessmentInvestmentAnalysisPage() {
     try {
       const result = await evaluateInvestmentAnalysis(id, payload);
       setAnalysisResult(result);
+      queryClient.setQueryData(["investmentAnalysis", id], result);
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         if (err.response?.status === 400) {

@@ -51,7 +51,11 @@ from app.calibration_reader import (
 )
 from app.database import get_db
 from app.deps import get_current_user
-from app.export import build_executive_export_csv, build_executive_export_json
+from app.export import (
+    ExportAssemblyError,
+    build_executive_export_csv,
+    build_executive_export_json,
+)
 from app.investments import (
     InvalidControlCodeError,
     InvalidInvestmentDataError,
@@ -260,9 +264,13 @@ def _build_assessment_detail_out(assessment: Assessment, db: Session) -> Assessm
         reviewed_by_name = reviewer.full_name or reviewer.email if reviewer else None
         reviewed_at = latest_review.reviewed_at
 
+    org = db.get(Organisation, assessment.organisation_id) if assessment.organisation_id else None
+    organisation_name = org.name if org else None
+
     return AssessmentDetailOut(
         id=assessment.id,
         organisation_id=assessment.organisation_id,
+        organisation_name=organisation_name,
         knowledge_base_version_id=assessment.knowledge_base_version_id,
         status=assessment.status,
         industry=assessment.industry,
@@ -771,23 +779,30 @@ def export_assessment(
     """
     assessment = _load_assessment_for_user(assessment_id, user, db)
     fmt = format.lower().strip()
-    if fmt == "json":
-        data = build_executive_export_json(assessment, db)
-        return data
-    elif fmt == "csv":
-        csv_content = build_executive_export_csv(assessment, db)
-        return Response(
-            content=csv_content,
-            media_type="text/csv",
-            headers={
-                "Content-Disposition": f'attachment; filename="assessment-{assessment.id}-export.csv"'
-            },
-        )
-    else:
+    try:
+        if fmt == "json":
+            data = build_executive_export_json(assessment, db)
+            return data
+        elif fmt == "csv":
+            csv_content = build_executive_export_csv(assessment, db)
+            return Response(
+                content=csv_content,
+                media_type="text/csv",
+                headers={
+                    "Content-Disposition": f'attachment; filename="assessment-{assessment.id}-export.csv"'
+                },
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Unsupported export format '{format}'. Supported formats: 'json', 'csv'.",
+            )
+    except ExportAssemblyError as exc:
+        logger.exception("Executive export assembly failed for assessment %s", assessment_id)
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported export format '{format}'. Supported formats: 'json', 'csv'.",
-        )
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to generate executive export due to an analytical calculation error.",
+        ) from exc
 
 
 

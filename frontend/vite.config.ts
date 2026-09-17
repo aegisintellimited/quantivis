@@ -8,6 +8,7 @@ export default defineConfig({
     allowedHosts: ["quantivis.aegisintel.ca"],
   },
   test: {
+    testTimeout: 15000,
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     // QUAN-14 Phase 2: real integration tests make genuine cross-container

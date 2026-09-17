@@ -105,11 +105,12 @@ export function AssessmentQuestionnairePage() {
             <div className="mt-3 flex flex-col gap-2">
               {MATURITY_OPTIONS.map((option) => {
                 const tier = control.tiers.find((t) => t.level === option.value);
+                const isSelected = (answers[control.code] ?? control.current_maturity_level) === option.value;
                 return (
                   <div
                     key={option.value}
                     className={`flex items-baseline gap-3 rounded-md border px-3 py-2 text-xs ${
-                      answers[control.code] === option.value
+                      isSelected
                         ? "border-accent bg-accent/20 text-white"
                         : "border-white/10 text-slate-300 hover:bg-navy-light"
                     }`}
@@ -124,7 +125,7 @@ export function AssessmentQuestionnairePage() {
                         type="radio"
                         name={`maturity-${control.code}`}
                         value={option.value}
-                        checked={answers[control.code] === option.value}
+                        checked={isSelected}
                         onChange={() => setAnswers((prev) => ({ ...prev, [control.code]: option.value }))}
                         className="sr-only"
                       />

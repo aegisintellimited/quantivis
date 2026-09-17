@@ -1,7 +1,7 @@
 import "../test/dialogPolyfill";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as assessmentsApi from "../api/assessments";
 import * as exportApi from "../api/export";
 import type { ExecutiveExportOut } from "../api/export";
+import { formatCurrency, formatRatio } from "../api/investmentAnalysis";
+import type { InvestmentAnalysisOut } from "../api/investmentAnalysis";
 import { ExecutiveReportPage } from "./ExecutiveReport";
 
 vi.mock("../api/export", async () => {
@@ -160,18 +162,136 @@ const mockExportData: ExecutiveExportOut = {
   },
 };
 
-function renderExecutiveReport(assessmentId: string = "asm-board-1") {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
+const mockWhatIfData: InvestmentAnalysisOut = {
+  assessment_id: "asm-board-1",
+  knowledge_base_version_id: "kb-01",
+  reporting_currency: "NGN",
+  mode: "DECISION_STRICT",
+  decision_ready: true,
+  is_cached: false,
+  delta_eal: 345000000,
+  delta_p95: 580000000,
+  delta_p99: 890000000,
+  prospective_annualised_cost: 110000000,
+  modelled_net_benefit: 235000000,
+  cost_effectiveness: 3.14,
+  breakeven_expenditure: 345000000,
+  remaining_budget_headroom: 420000000,
+  prospective_budget_surplus_deficit: 310000000,
+  status_reason: null,
+  missing_cost_controls: [],
+  risk_evaluation: {
+    assessment_id: "asm-board-1",
+    knowledge_base_version_id: "kb-01",
+    reporting_currency: "NGN",
+    trials: 10000,
+    seed: 42,
+    correlated: true,
+    is_cached: false,
+    current_residual: {
+      eal_mean: 450000000,
+      eal_median: 380000000,
+      p95: 980000000,
+      p99: 1500000000,
     },
-  });
+    prospective_future: {
+      eal_mean: 105000000,
+      eal_median: 95000000,
+      p95: 400000000,
+      p99: 610000000,
+    },
+    delta_eal: 345000000,
+    delta_p95: 580000000,
+    delta_p99: 890000000,
+    scenarios: [],
+    proposed_controls_evaluated: [
+      { control_code: "ac-01", proposed_maturity_level: "high" },
+      { control_code: "ir-02", proposed_maturity_level: "medium" },
+    ],
+  },
+  cost_evaluation: {
+    assessment_id: "asm-board-1",
+    knowledge_base_version_id: "kb-01",
+    reporting_currency: "NGN",
+    evaluation_mode: "DECISION_STRICT",
+    is_decision_ready: true,
+    total_annualised_cost: 110000000,
+    total_annualised_capex: 60000000,
+    total_annualised_opex: 50000000,
+    controls_evaluated_count: 2,
+    controls_with_cost_count: 2,
+    items: [],
+    control_summaries: [],
+    missing_cost_controls: [],
+    isolated_foreign_costs: {},
+    isolated_foreign_capex: {},
+    isolated_foreign_opex: {},
+  },
+  decision_synthesis: {
+    decision_ready: true,
+    modelled_net_benefit: 235000000,
+    cost_effectiveness: 3.14,
+    breakeven_expenditure: 345000000,
+    status_reason: null,
+  },
+  budget_headroom: {
+    annual_cyber_budget: 850000000,
+    committed_actual_annualised_spend: 320000000,
+    remaining_budget_headroom: 420000000,
+    prospective_budget_surplus_deficit: 310000000,
+    actual_investments_count: 5,
+    reference_investments_count: 0,
+    non_matching_annualised_actual_spend: {},
+  },
+};
+
+const mockDiagnosticWhatIfData: InvestmentAnalysisOut = {
+  ...mockWhatIfData,
+  decision_ready: false,
+  modelled_net_benefit: null,
+  cost_effectiveness: null,
+  status_reason: "Missing benchmark data for candidate control AC-01.",
+  missing_cost_controls: [
+    {
+      control_code: "AC-01",
+      control_name: "Access Control",
+      missing_capex: true,
+      missing_opex: false,
+      diagnostic_reason: "No CAPEX benchmark configured",
+    },
+  ],
+  decision_synthesis: {
+    decision_ready: false,
+    modelled_net_benefit: null,
+    cost_effectiveness: null,
+    breakeven_expenditure: null,
+    status_reason: "Missing benchmark data for candidate control AC-01.",
+  },
+};
+
+function renderExecutiveReport(
+  assessmentId: string = "asm-board-1",
+  options?: {
+    queryClient?: QueryClient;
+    prospectiveAnalysis?: InvestmentAnalysisOut | null;
+  }
+) {
+  const queryClient =
+    options?.queryClient ??
+    new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+      },
+    });
 
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[`/assessments/${assessmentId}/executive-summary`]}>
         <Routes>
-          <Route path="/assessments/:id/executive-summary" element={<ExecutiveReportPage />} />
+          <Route
+            path="/assessments/:id/executive-summary"
+            element={<ExecutiveReportPage prospectiveAnalysis={options?.prospectiveAnalysis} />}
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
@@ -279,5 +399,180 @@ describe("ExecutiveReportPage (QUAN-68.2 / QUAN-68.3 / QUAN-68.4)", () => {
 
     expect(printSpy).toHaveBeenCalledTimes(1);
     printSpy.mockRestore();
+  });
+
+  it("renders authoritative organisation name when available, falling back to industry sector when absent", async () => {
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+
+    // 1. With organisation_name provided
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue({
+      ...mockExportData,
+      assessment: {
+        ...mockExportData.assessment,
+        organisation_name: "Apex Global Financial Services",
+      },
+    });
+
+    const { unmount } = renderExecutiveReport("asm-board-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("Apex Global Financial Services")).toBeInTheDocument();
+    });
+
+    unmount();
+
+    // 2. Fallback when organisation_name is undefined or null
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue({
+      ...mockExportData,
+      assessment: {
+        ...mockExportData.assessment,
+        organisation_name: null,
+        industry: "Banking & Financial Services",
+      },
+    });
+
+    renderExecutiveReport("asm-board-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("Banking & Financial Services Sector")).toBeInTheDocument();
+    });
+  });
+
+  it("renders empty state placeholder in Section C when no What-If analysis has been evaluated", async () => {
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue(mockExportData);
+
+    renderExecutiveReport("asm-board-1");
+
+    await waitFor(() => {
+      expect(screen.getByText(/Future Investment Analysis & What-If Modeling/i)).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/No Active Proposal Evaluated:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Open What-If Simulator →/i)).toBeInTheDocument();
+  });
+
+  it("renders canonical QUAN-64 values in Section C when prospective analysis is provided via prop", async () => {
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue(mockExportData);
+
+    renderExecutiveReport("asm-board-1", {
+      prospectiveAnalysis: mockWhatIfData,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("prospective-whatif-active")).toBeInTheDocument();
+    });
+
+    const sectionC = screen.getByTestId("prospective-whatif-active");
+    const withinC = within(sectionC);
+
+    // Badge
+    expect(screen.getByText("Decision-Ready")).toBeInTheDocument();
+
+    // Proposed Candidate Upgrades
+    expect(withinC.getByText(/AC-01 → HIGH, IR-02 → MEDIUM/)).toBeInTheDocument();
+
+    // The 6 Value Pillars
+    expect(withinC.getByText("Projected Residual EAL (Future)")).toBeInTheDocument();
+    expect(
+      withinC.getByText(formatCurrency(mockWhatIfData.risk_evaluation.prospective_future.eal_mean, "NGN"))
+    ).toBeInTheDocument();
+
+    expect(withinC.getByText("Estimated Financial Risk Reduction (ΔEAL)")).toBeInTheDocument();
+    expect(withinC.getByText(formatCurrency(mockWhatIfData.delta_eal, "NGN"))).toBeInTheDocument();
+
+    expect(withinC.getByText("Annualised Candidate Investment")).toBeInTheDocument();
+    expect(
+      withinC.getByText(formatCurrency(mockWhatIfData.prospective_annualised_cost, "NGN"))
+    ).toBeInTheDocument();
+
+    expect(withinC.getByText("Modelled Net Benefit")).toBeInTheDocument();
+    expect(withinC.getByText(formatCurrency(mockWhatIfData.modelled_net_benefit, "NGN"))).toBeInTheDocument();
+
+    expect(withinC.getByText("Cost Effectiveness")).toBeInTheDocument();
+    expect(withinC.getByText(formatRatio(mockWhatIfData.cost_effectiveness))).toBeInTheDocument();
+
+    expect(withinC.getByText("Remaining Budget Headroom")).toBeInTheDocument();
+    expect(
+      withinC.getByText(formatCurrency(mockWhatIfData.remaining_budget_headroom, "NGN"))
+    ).toBeInTheDocument();
+  });
+
+  it("renders live Section C values when prospective analysis is read from query client cache", async () => {
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue(mockExportData);
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    queryClient.setQueryData(["investmentAnalysis", "asm-board-1"], mockWhatIfData);
+
+    renderExecutiveReport("asm-board-1", { queryClient });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("prospective-whatif-active")).toBeInTheDocument();
+    });
+
+    const sectionC = screen.getByTestId("prospective-whatif-active");
+    const withinC = within(sectionC);
+
+    expect(screen.getByText("Decision-Ready")).toBeInTheDocument();
+    expect(withinC.getByText(/AC-01 → HIGH, IR-02 → MEDIUM/)).toBeInTheDocument();
+    expect(withinC.getByText(formatCurrency(mockWhatIfData.delta_eal, "NGN"))).toBeInTheDocument();
+  });
+
+  it("renders diagnostic warning state when prospective cost data is incomplete (decision_ready: false)", async () => {
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue(mockExportData);
+
+    renderExecutiveReport("asm-board-1", {
+      prospectiveAnalysis: mockDiagnosticWhatIfData,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Diagnostic Mode")).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/Diagnostic State: Incomplete Candidate Cost Data/i)).toBeInTheDocument();
+    expect(screen.getByText(/Missing benchmark data for candidate control AC-01/i)).toBeInTheDocument();
+    expect(screen.getByText(/Missing: AC-01/i)).toBeInTheDocument();
+  });
+
+  it("strictly avoids prohibited financial vocabulary ('savings', 'money saved', 'avoided loss') in What-If mode", async () => {
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue(mockExportData);
+
+    const { container } = renderExecutiveReport("asm-board-1", {
+      prospectiveAnalysis: mockWhatIfData,
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("prospective-whatif-active")).toBeInTheDocument();
+    });
+
+    const textContent = container.textContent?.toLowerCase() ?? "";
+
+    expect(textContent).not.toContain("savings");
+    expect(textContent).not.toContain("money saved");
+    expect(textContent).not.toContain("avoided loss");
   });
 });
