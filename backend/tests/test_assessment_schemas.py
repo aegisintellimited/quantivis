@@ -126,6 +126,7 @@ def test_assessment_detail_out_contains_approved_fields():
     detail = AssessmentDetailOut(
         id=assessment_id,
         organisation_id=org_id,
+        organisation_name="Apex Bank PLC",
         knowledge_base_version_id=kb_id,
         status="approved",
         industry="Financial Services",
@@ -149,6 +150,7 @@ def test_assessment_detail_out_contains_approved_fields():
     data = detail.model_dump()
     assert data["id"] == assessment_id
     assert data["organisation_id"] == org_id
+    assert data["organisation_name"] == "Apex Bank PLC"
     assert data["knowledge_base_version_id"] == kb_id
     assert data["status"] == "approved"
     assert data["annual_cyber_budget"] == Decimal("750000000")

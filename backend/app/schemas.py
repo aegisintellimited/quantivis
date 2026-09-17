@@ -153,6 +153,7 @@ class AssessmentDetailOut(BaseModel):
     """
     id: uuid.UUID
     organisation_id: uuid.UUID
+    organisation_name: str | None = None
     knowledge_base_version_id: uuid.UUID
     status: str
 

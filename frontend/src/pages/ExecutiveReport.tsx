@@ -3,12 +3,16 @@ import { Link, useParams } from "react-router-dom";
 
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchExecutiveExport } from "../api/export";
-import { formatCurrency, formatRatio } from "../api/investmentAnalysis";
+import { formatCurrency, formatRatio, InvestmentAnalysisOut } from "../api/investmentAnalysis";
 import { AssessmentSubNav } from "../components/AssessmentSubNav";
 import { ErrorState, LoadingState } from "../components/QueryState";
 import { SimulationTriggerPanel } from "../components/SimulationTriggerPanel";
 
-export function ExecutiveReportPage() {
+export function ExecutiveReportPage({
+  prospectiveAnalysis: propWhatIf,
+}: {
+  prospectiveAnalysis?: InvestmentAnalysisOut | null;
+} = {}) {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
 
@@ -18,6 +22,16 @@ export function ExecutiveReportPage() {
     enabled: Boolean(id),
     retry: queryRetryPolicy,
   });
+
+  const { data: cachedWhatIf } = useQuery<InvestmentAnalysisOut | null>({
+    queryKey: ["investmentAnalysis", id],
+    queryFn: () => queryClient.getQueryData<InvestmentAnalysisOut>(["investmentAnalysis", id]) ?? null,
+    enabled: Boolean(id),
+    initialData: () => queryClient.getQueryData<InvestmentAnalysisOut>(["investmentAnalysis", id]) ?? null,
+    staleTime: Infinity,
+  });
+
+  const whatIf = propWhatIf !== undefined ? propWhatIf : cachedWhatIf;
 
   if (isLoading) {
     return <LoadingState />;
@@ -124,7 +138,7 @@ export function ExecutiveReportPage() {
               <div>
                 <span className="text-slate-500">Organisation: </span>
                 <span className="font-semibold text-white print:text-slate-900">
-                  {assessment.industry ? `${assessment.industry} Sector` : "Enterprise Workspace"}
+                  {assessment.organisation_name || (assessment.industry ? `${assessment.industry} Sector` : "Enterprise Workspace")}
                 </span>
               </div>
               <div>
@@ -403,28 +417,155 @@ export function ExecutiveReportPage() {
                   Prospective Simulation
                 </span>
                 <h3 className="text-base font-semibold text-white print:text-slate-900">
-                  Future Investment Analysis &amp; What-If Modeling
+                  3. Future Investment Analysis &amp; What-If Modeling
                 </h3>
               </div>
-              <Link
-                to={`/assessments/${id}/investment-analysis`}
-                className="print:hidden text-xs font-semibold text-accent hover:underline"
-              >
-                Open What-If Simulator &rarr;
-              </Link>
+              <div className="flex items-center gap-3">
+                {whatIf && (
+                  <span
+                    className={`rounded px-2 py-0.5 text-[10px] font-mono font-semibold uppercase ${
+                      whatIf.decision_ready
+                        ? "bg-emerald-500/20 text-emerald-400 print:text-emerald-700"
+                        : "bg-amber-500/20 text-amber-400 print:text-amber-700"
+                    }`}
+                  >
+                    {whatIf.decision_ready ? "Decision-Ready" : "Diagnostic Mode"}
+                  </span>
+                )}
+                <Link
+                  to={`/assessments/${id}/investment-analysis`}
+                  className="print:hidden text-xs font-semibold text-accent hover:underline"
+                >
+                  Open What-If Simulator &rarr;
+                </Link>
+              </div>
             </div>
 
             <p className="text-xs text-slate-300 print:text-slate-700">
               Prospective What-If simulations model the counterfactual impact of proposed candidate controls prior to committing capital. Prospective Net Benefit and candidate risk reduction are strictly separated from retrospective actuals.
             </p>
 
-            <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-4 text-xs text-slate-400 print:text-slate-600 flex items-center justify-between">
-              <div>
-                <span className="font-medium text-white print:text-slate-800">Candidate Control Projections: </span>
-                <span>Evaluate proposed maturity uplift, candidate CAPEX/OPEX, and Modelled Net Benefit.</span>
+            {whatIf ? (
+              <div className="space-y-4" data-testid="prospective-whatif-active">
+                {/* Proposed Controls List */}
+                {whatIf.risk_evaluation?.proposed_controls_evaluated && whatIf.risk_evaluation.proposed_controls_evaluated.length > 0 && (
+                  <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-3 text-xs">
+                    <span className="text-slate-400 print:text-slate-600 font-medium">Proposed Candidate Upgrades: </span>
+                    <span className="text-white print:text-slate-900 font-mono font-semibold">
+                      {whatIf.risk_evaluation.proposed_controls_evaluated
+                        .map((c) => `${c.control_code.toUpperCase()} → ${c.proposed_maturity_level.toUpperCase()}`)
+                        .join(", ")}
+                    </span>
+                  </div>
+                )}
+
+                {/* 6 Prospective Value Cards */}
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-3 space-y-1">
+                    <div className="text-[11px] font-semibold text-slate-400 print:text-slate-600">
+                      Projected Residual EAL (Future)
+                    </div>
+                    <div className="text-sm md:text-base font-bold text-white print:text-slate-900 font-mono">
+                      {formatCurrency(whatIf.risk_evaluation?.prospective_future?.eal_mean, currency)}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Current: {formatCurrency(whatIf.risk_evaluation?.current_residual?.eal_mean, currency)}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-3 space-y-1">
+                    <div className="text-[11px] font-semibold text-slate-400 print:text-slate-600">
+                      Estimated Financial Risk Reduction (ΔEAL)
+                    </div>
+                    <div className="text-sm md:text-base font-bold text-emerald-400 print:text-emerald-700 font-mono">
+                      {formatCurrency(whatIf.delta_eal, currency)}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Projected P95 reduction: {formatCurrency(whatIf.delta_p95, currency)}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-3 space-y-1">
+                    <div className="text-[11px] font-semibold text-slate-400 print:text-slate-600">
+                      Annualised Candidate Investment
+                    </div>
+                    <div className="text-sm md:text-base font-bold text-white print:text-slate-900 font-mono">
+                      {formatCurrency(whatIf.prospective_annualised_cost, currency)}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Candidate amortised spend
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-3 space-y-1">
+                    <div className="text-[11px] font-semibold text-slate-400 print:text-slate-600">
+                      Modelled Net Benefit
+                    </div>
+                    <div className="text-sm md:text-base font-bold text-accent print:text-indigo-700 font-mono">
+                      {formatCurrency(whatIf.decision_synthesis?.modelled_net_benefit ?? whatIf.modelled_net_benefit, currency)}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      ΔEAL minus annualised candidate cost
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-3 space-y-1">
+                    <div className="text-[11px] font-semibold text-slate-400 print:text-slate-600">
+                      Cost Effectiveness
+                    </div>
+                    <div className="text-sm md:text-base font-bold text-gold print:text-amber-700 font-mono">
+                      {formatRatio(whatIf.decision_synthesis?.cost_effectiveness ?? whatIf.cost_effectiveness)}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Benefit per unit candidate cost
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-3 space-y-1">
+                    <div className="text-[11px] font-semibold text-slate-400 print:text-slate-600">
+                      Remaining Budget Headroom
+                    </div>
+                    <div className="text-sm md:text-base font-bold text-white print:text-slate-900 font-mono">
+                      {formatCurrency(whatIf.budget_headroom?.remaining_budget_headroom ?? whatIf.remaining_budget_headroom, currency)}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Surplus/deficit: {formatCurrency(whatIf.budget_headroom?.prospective_budget_surplus_deficit ?? whatIf.prospective_budget_surplus_deficit, currency)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Diagnostic notice if incomplete costs */}
+                {!whatIf.decision_ready && (
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 print:text-amber-800 space-y-1">
+                    <div className="font-semibold flex items-center gap-1.5">
+                      <span>⚠️</span> Diagnostic State: Incomplete Candidate Cost Data
+                    </div>
+                    <p className="text-[11px] text-amber-300 print:text-amber-700">
+                      {whatIf.status_reason || "Candidate cost benchmarks are missing for one or more proposed controls. Complete cost entries in the What-If Simulator to synthesize Modelled Net Benefit."}
+                    </p>
+                    {whatIf.missing_cost_controls && whatIf.missing_cost_controls.length > 0 && (
+                      <div className="text-[11px] font-mono">
+                        Missing: {whatIf.missing_cost_controls.map((m) => m.control_code).join(", ")}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              <span className="font-mono text-slate-500">Status: Integrated &amp; Active</span>
-            </div>
+            ) : (
+              /* Empty state when no What-If evaluated yet */
+              <div className="rounded-lg border border-white/5 print:border-slate-200 bg-surface-raised print:bg-white p-4 text-xs text-slate-400 print:text-slate-600 flex items-center justify-between">
+                <div>
+                  <span className="font-medium text-white print:text-slate-800">No Active Proposal Evaluated: </span>
+                  <span>Evaluate proposed candidate control improvements in the What-If Simulator to model prospective risk reduction and Modelled Net Benefit.</span>
+                </div>
+                <Link
+                  to={`/assessments/${id}/investment-analysis`}
+                  className="print:hidden text-xs font-semibold text-accent hover:underline shrink-0 ml-4"
+                >
+                  Launch Simulator &rarr;
+                </Link>
+              </div>
+            )}
           </section>
 
           {/* SECTION D: GOVERNANCE, SIGNOFF & PROVENANCE */}

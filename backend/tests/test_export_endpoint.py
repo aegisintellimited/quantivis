@@ -371,6 +371,7 @@ def test_export_json_envelope_structure_and_provenance(client: TestClient, db: S
     # Assessment context
     asmt = data["assessment"]
     assert asmt["id"] == str(assessment.id)
+    assert asmt["organisation_name"] == org.name
     assert asmt["status"] == "approved"
     assert asmt["annual_cyber_budget"] == 500_000_000.0
     assert asmt["reviewed_by_name"] == "Export Test User"
@@ -623,3 +624,56 @@ def test_export_draft_assessment_without_simulations(client: TestClient, db: Ses
     assert res_csv.status_code == 200
     lines = [line for line in res_csv.text.split("\r\n") if line]
     assert len(lines) == 1, "Expected only header line for assessment without simulation"
+
+
+# =========================================================================
+# Failure Integrity & Authoritative Error Handling Tests
+# =========================================================================
+
+def test_export_fails_fast_when_programme_value_calculation_fails(client: TestClient, db: Session):
+    """
+    If authoritative programme value computation fails on a simulated assessment,
+    the export endpoint must NOT return a partial/degraded 200 artifact.
+    It must return HTTP 500 without leaking internal exception details.
+    """
+    from unittest.mock import patch
+
+    org = _make_org(db)
+    user, token = _make_user(db, org)
+    assessment = _make_assessment(db, org, user)
+    _seed_simulation_with_scenarios(db, assessment)
+
+    secret_cause = "CRITICAL_INTERNAL_ARITHMETIC_FAILURE_XYZ123"
+    with patch("app.export.compute_programme_value", side_effect=RuntimeError(secret_cause)):
+        res = client.get(
+            f"/api/assessments/{assessment.id}/export?format=json",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 500
+        data = res.json()
+        assert data["detail"] == "Failed to generate executive export due to an analytical calculation error."
+        assert secret_cause not in res.text
+
+
+def test_export_fails_fast_when_control_contribution_fails(client: TestClient, db: Session):
+    """
+    If authoritative control contribution computation fails on a simulated assessment,
+    the export endpoint must return HTTP 500 without leaking internal details.
+    """
+    from unittest.mock import patch
+
+    org = _make_org(db)
+    user, token = _make_user(db, org)
+    assessment = _make_assessment(db, org, user)
+    _seed_simulation_with_scenarios(db, assessment)
+
+    secret_cause = "MATRIX_SINGULARITY_IN_LEAVE_ONE_OUT_ABC789"
+    with patch("app.export.compute_control_contribution", side_effect=ValueError(secret_cause)):
+        res = client.get(
+            f"/api/assessments/{assessment.id}/export?format=json",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 500
+        data = res.json()
+        assert data["detail"] == "Failed to generate executive export due to an analytical calculation error."
+        assert secret_cause not in res.text

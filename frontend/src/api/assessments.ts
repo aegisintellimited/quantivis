@@ -141,6 +141,7 @@ export async function createAssessment(organisationId: string): Promise<Assessme
 export interface AssessmentDetailOut {
   id: string;
   organisation_id: string;
+  organisation_name?: string | null;
   knowledge_base_version_id: string;
   status: string;
   industry?: string | null;
