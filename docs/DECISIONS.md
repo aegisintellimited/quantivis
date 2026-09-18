@@ -58,7 +58,7 @@ Record significant engineering decisions in chronological order.
   KnowledgeBaseVersion, not on RiskModel or Assessment. Sourced from the
   reference workbook's "FX Assumptions" sheet as Reference Model v1 starting
   assumptions (migration 0006); read once per run by the simulation adapter.
-- Multi-organisation frontend role resolution (QUAN-49):
+- **Implementation Decision — Multi-organisation frontend role resolution (QUAN-49):**
   Frontend trigger panels (`SimulationTriggerPanel`, `CalibrateTriggerPanel`)
   derive displayed role from the user's primary membership
   (`currentUser.memberships[0]`). This is recognized as an accepted UI
@@ -97,7 +97,7 @@ Record significant engineering decisions in chronological order.
   ($I_{\text{prog}}$) is strictly defined as an unallocated non-additive residual rather than proven causal synergy.
   Enforces non-positive $\Delta\text{EAL}$ disabling of attribution, neutral non-positive marginal reporting
   without unsupported statistical-significance claims, dynamic in-memory LRU caching keyed by `simulation_run_id`,
-  and zero database migrations (Alembic head remains 0011).
+  and zero database migrations for QUAN-56 (Alembic head was 0011 at the time of the decision).
 - ADR-020 — Golden Regression Contract and Numerical Invariants (QUAN-57B):
   Establishes the permanent, multi-layered Golden Regression Contract anchored by the canonical
   Gateway Bank Plc Golden Scenario fixture (`backend/tests/fixtures/golden_scenario/golden_scenario_v1.json`)
@@ -110,7 +110,7 @@ Record significant engineering decisions in chronological order.
   preservation), and fixed-path deterministic bit-for-bit reproducibility. Preserves the QUAN-53 CRN boundary
   (no micro-level stream equivalence across LOO counterfactual branches), strictly isolates automated testing
   to `aeg8_test` with outer-transaction savepoint rollback, and defines formal change governance for intentional
-  model updates without database schema changes or migrations (Alembic head remains 0011).
+  model updates without database schema changes or migrations (Alembic head was 0011 at the time of the decision).
 - ADR-021 — Prospective Golden Regression Contract and Invariants (QUAN-66):
   Establishes the permanent, multi-layered prospective regression contract anchored by the canonical
   Gateway Bank Plc prospective fixture (`backend/tests/fixtures/golden_scenario/prospective_golden_v1.json`)
@@ -125,7 +125,7 @@ Record significant engineering decisions in chronological order.
   cases E1/E2, and foreign currency isolation Case F), permanent portfolio invariants (single unified state
   simulation, Gateway Bank non-additivity inequality $\Delta\text{EAL}(P) \ne \sum \Delta\text{EAL}_i$, and Case D
   negative Net Benefit preservation), accounting isolation (zero persistence mutations across all database tables),
-  and Case H deterministic bit-for-bit repeatability without database migrations (Alembic head remains 0011).
+  and Case H deterministic bit-for-bit repeatability without database migrations (Alembic head was 0011 at the time of the decision).
 - ADR-022 — Analytical Provenance, Engine Versioning, and Runtime Simulation Protection (QUAN-70 & QUAN-71):
   Establishes deterministic analytical provenance and production concurrency controls for Quantivis Monte Carlo
   simulations. (1) Analytical Provenance (QUAN-71): Enforces strict CANONICALIZE -> HASH -> EXECUTE -> PERSIST order;
@@ -141,6 +141,24 @@ Record significant engineering decisions in chronological order.
   Org 15/min for persistent simulations; User 30/min, Org 60/min for What-If) returning HTTP 429 with integer Retry-After;
   enforces hard 10,000 active-key ceiling with fail-closed admission and opportunistic stale-key cleanup; isolates What-If
   from persistent simulation locks; and provides observable emergency bypass toggles (RATE_LIMITING_ENABLED, SIMULATION_LOCK_ENABLED).
+  (2) Runtime Protection (QUAN-70): Implements process-wide thread-safe singletons for SimulationLockProvider and
+  RateLimiterProvider; enforces ownership-safe 60s monotonic simulation locks preventing concurrent runs against the same
+  assessment (HTTP 409); enforces atomic evaluate-all -> commit-all sliding-window dual-dimension rate limits (User 5/min,
+  Org 15/min for persistent simulations; User 30/min, Org 60/min for What-If) returning HTTP 429 with integer Retry-After;
+  enforces hard 10,000 active-key ceiling with fail-closed admission and opportunistic stale-key cleanup; isolates What-If
+  from persistent simulation locks; and provides observable emergency bypass toggles (RATE_LIMITING_ENABLED, SIMULATION_LOCK_ENABLED).
+
+---
+
+## Current-state reconciliation
+
+The migration-head references in ADR-019 through ADR-021 are historical: those decisions were authored when Alembic head was
+0011. ADR-022 (QUAN-70 & QUAN-71) subsequently introduced migration 0012 for analytical provenance. Therefore **0012 is the
+current migration head**; the earlier ADR references are retained unchanged as historical decision context.
+
+The QUAN-49 entry above is an accepted implementation decision rather than a numbered ADR. It remains part of the decision
+lineage because it records an intentional MVP simplification and its security boundary; ADRs remain the canonical architectural
+records for numbered architectural decisions.
 
 ---
 

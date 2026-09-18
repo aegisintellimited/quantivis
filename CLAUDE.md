@@ -1,9 +1,20 @@
-Quantivis — Working rules for Claude Code
+Quantivis — Working Rules
+## Current State — Documentation v1.0
+
+Quantivis is a functioning FAIR-based cyber risk quantification and
+security-programme decision-support platform. The current analytical path
+includes Knowledge Base, Calibration, Review Gate, `quantivis_core`,
+Simulation, Programme Value, Control Contribution, Prospective Risk/Cost,
+Investment Analysis, Executive Reporting, analytical provenance, and runtime
+protection.
+
+For current product context, use the v1.0 documentation in `docs/`. The
+`docs/versions/v0.1/` snapshot is historical and must not be treated as the
+current architecture.
 
 This file applies to every session working on this repo (currently a
 single repo: `quantivis`, containing the FastAPI backend, React
-frontend, and — once Milestone 2 lands — the `quantivis_core`
-simulation package).
+frontend, and the `quantivis_core` simulation package).
 
 Context you need to know: Oluleke Olatunji owns this project. He is a
 security/GRC professional (CISSP, CCISO, CISA, three-time CISO) and is
@@ -45,21 +56,21 @@ session ends.
 ## Hard rule: tests before push, no exceptions
 
 Before any git push to master:
-- Backend: run `cd backend && python3 -m pytest tests/ -v`. Currently
-  only `tests/test_auth.py` exists (3 tests, SQLite-based). If you add
-  backend logic, add corresponding tests in the same session — don't
-  leave it as a follow-up.
+- Backend: run `cd backend && python3 -m pytest tests/ -v`. The current
+  suite includes the analytical, API, database and integration coverage
+  established by the MVP. At the current verified baseline, the full
+  backend suite is 470 passing tests.
+- Frontend: run `cd frontend && npm test`. The current suite covers
+  frontend behaviour and includes 213 passing tests across 27 test files
+  at the current verified baseline.
+- For frontend changes, run the production build as well:
+  `cd frontend && npm run build`.
+- Analytical changes must also preserve the established golden regression
+  contracts and their numerical invariants.
 - If anything fails, stop. Do not push. Fix it or report the failure —
   do not push "mostly working" code and flag it as a follow-up.
-- **Known current gap, say this explicitly until it's fixed**: there is
-  no golden-master test suite for the simulation engine yet (that's
-  Milestone 2's deliverable). Until it exists, any change touching
-  `quantivis_core` or the simulation math has *no* automated safety net
-  — say so plainly rather than letting "tests passed" imply more
-  coverage than exists.
-- Frontend has no test suite yet either. If you touch frontend logic
-  beyond styling, say so in your summary rather than implying it was
-  verified.
+- Test counts are a verified baseline, not a permanent promise; use the
+  actual current test output when reporting results.
 
 ## Hard rule: milestone completion requires remote target-branch verification
 
@@ -126,7 +137,7 @@ compose up --build`, not just `git log` showing the commit exists.
 
 ## "Deployed" doesn't mean "invoked" or "reachable"
 
-Watch for this specifically once Milestone 4 connects the real engine:
+Watch for this specifically on analytical execution paths:
 a simulation endpoint that exists and is tested in isolation but that
 nothing in the Assessment → Calibration → Review Gate pipeline actually
 calls yet. "The function works" and "the user can trigger it end to
@@ -139,7 +150,7 @@ documented history of exactly this bug class — `triggers.yaml` and
 `scorer.py`-style logic duplicated across files and drifting out of
 sync (see the BaitCheck project's AEG-191/AEG-193 for the pattern, even
 though that's a different codebase — same failure mode is plausible
-here). Before fixing a bug in `quantivis_core` once it exists, check
+here). Before fixing a bug in `quantivis_core`, check
 whether the same logic still also lives in the original monolithic
 engine file, and whether both copies need the fix or the old one should
 be retired.
@@ -289,7 +300,7 @@ documentation examples — everywhere.
 - **`docker-compose.yml`'s `version:` attribute** triggers a cosmetic
   "obsolete" warning on modern Docker Compose. Harmless, safe to ignore
   or remove; not a real problem.
-- **Engine RNG ordering contract (critical for Milestone 2).** The
+- **Engine RNG ordering contract (critical for analytical reproducibility).** The
   simulation engine's random draws are data-dependent — cascade draws
   are conditionally skipped, and later draw shapes depend on earlier
   simulated results. Scenario and cascade-rule **order** is therefore
@@ -297,7 +308,7 @@ documentation examples — everywhere.
   feeding `quantivis_core` must sort by explicit `sequence_number`,
   never insertion order or primary key, or golden-master comparisons
   will silently diverge even though nothing is actually "wrong." See
-  `docs/SCHEMA.md` and `docs/adr/` for the full reasoning.
+  `docs/DATA_MODEL.md` and `docs/adr/` for the full reasoning.
 - **AI-generated calibration citations are not pre-verified.** At least
   one citation from an earlier Gemini-assisted research pass (a
   Proofpoint "State of the Phish" figure) turned out not to match what
@@ -342,9 +353,12 @@ documentation examples — everywhere.
 
 ## Architecture — read before proposing structural changes
 
-The reference architecture is settled across 11 ADRs in `docs/adr/`,
-plus the schema design in `docs/SCHEMA.md` and the milestone tracker in
-`docs/TASKS.md`. Treat these as authoritative. Do not reopen a settled
+The reference architecture is documented across the ADR lineage in
+`docs/adr/`, with current synthesis in `docs/ARCHITECTURE.md`,
+`docs/METHODOLOGY.md`, and `docs/DATA_MODEL.md`. `docs/DECISIONS.md` is a
+concise decision index; Linear is the work-management source of truth.
+Historical documentation is preserved under `docs/versions/v0.1/` and must
+not be treated as the current architecture. Do not reopen a settled
 ADR decision (modular monolith, Knowledge Base versioning, the Review
 Gate, Control-ROI-vs-Investment-Analysis split, deferred Insurance/
 Capital, uniform min/ml/max loss scaling, etc.) without first explaining
@@ -354,79 +368,78 @@ explicit approval before making a structural change.
 
 ---
 
-# Addendum — Multi-tool operating model (added 2026-09-04)
+# Addendum — Coding-agent operating model
 
 Everything above this section still applies in full — risk tiers, the
 plan-before-starting gate, Known Landmines, the verification standard,
-data hygiene, all of it. This addendum only covers what changes now
-that implementation work happens in a different tool than the one
-directing it.
+data hygiene, all of it. This addendum defines how any coding or analysis
+agent should operate when more than one tool may be used over the life of
+the project.
 
 ## The split
 
-- **Claude (this conversation, via claude.ai)** is the architect: plans
-  are proposed and reviewed here, decisions get made here, Linear is
-  the source of record and is kept accurate from here.
-- **Antigravity (Google's CLI agent)** is the implementer: it now does
-  the actual coding, testing, and committing on this VPS, in this same
-  repo.
+- **Human / architecture direction**: Architectural decisions, approvals,
+  scope boundaries, and acceptance decisions are established by the
+  project owner and recorded in durable project artifacts.
+- **Coding / implementation agent**: The agent executing approved work is
+  responsible for inspecting the repository, implementing within scope,
+  testing, committing, and reporting evidence according to this file.
+- **Analysis / review agents**: Any agent performing investigation or review
+  must distinguish findings from decisions and must not silently convert a
+  review into implementation.
+- **Linear** is the shared work-management record.
+- **Git/GitHub** is the source of truth for repository state, commits and
+  merge history.
+- **This file and the current v1.0 documentation** provide durable operating
+  and architectural context.
 
-Both tools share the same filesystem, the same git repo, and now the
-same Linear workspace. Neither tool has visibility into the other's
-conversation history — only into the state each leaves behind (git,
-Linear, the running containers). Treat the other tool the way you'd
-treat a second developer working the same repo: coordinate through
-the artifacts (commits, Linear tickets, this file), not through shared
-memory that doesn't actually exist.
+Different tools may be used at different times. No rule in this file depends
+on a particular vendor, model, CLI, or agent product.
 
 ## What this means in practice, for whichever tool is reading this
 
-1. **Before starting any non-trivial task, check recent git log and
-   the relevant Linear ticket's current state directly** — don't
-   assume you have the full picture just because you have the file
-   open. The other tool may have made changes since you last looked.
+1. **Before starting any non-trivial task, check recent git log and the
+   relevant Linear ticket's current state directly** — don't assume you have
+   the full picture because you have the file open.
 
 2. **Do not assume a plan was approved unless the approval is visible
-   somewhere durable** — a Linear ticket description, a commit message,
-   this file. A plan discussed in one tool's conversation is invisible
-   to the other tool and to whoever picks up the work next.
+   somewhere durable** — a Linear ticket description, an approved project
+   document, a commit record, or explicit current-session human approval.
 
-3. **High-risk work (per the existing risk tiers) still requires
-   explicit human approval before implementation, regardless of which
-   tool is doing the work.** If you are Antigravity and Oluleke asks
-   for something that touches the calibration engine, quantivis_core,
-   migrations, or infrastructure, and you don't have a clear,
-   already-approved plan on record (in Linear or from Oluleke directly)
-   — say so and ask, the same way Claude Code has been doing all
-   session. Don't assume architectural review happened elsewhere just
-   because Oluleke sounds confident about what he wants.
+3. **High-risk work still requires explicit human approval before
+   implementation**, regardless of which tool is doing the work. If the
+   approved plan is not clear, stop and ask rather than inferring approval.
 
-4. **Both tools should log real findings to Linear directly, as they
-   happen** — this project's whole working record depends on Linear
-   being the shared source of truth, not any one tool's own memory.
-   If you have Linear MCP access, use it the same way this session has
-   throughout: verify a ticket's real current state before updating it,
-   don't take a prior summary's word for what's already there.
+4. **Findings belong in the durable project record.** If the agent has
+   Linear access, verify the ticket's current state before updating it. If it
+   does not, report the finding for the project owner to record.
 
-5. **If you (either tool) find evidence of work you don't have context
-   for** — an unfamiliar commit, an unreviewed change in the working
-   tree, a Linear ticket referencing a decision you don't recognize —
-   **stop and report it plainly rather than building on top of it or
-   silently reconciling it.** This already happened once this session
-   (a stray `agy` tool transcript surfaced mid-conversation) and was
-   handled correctly by treating it as a real discontinuity worth
-   investigating, not ignoring. Do the same.
+5. **If evidence of work appears that the agent does not have context for** —
+   an unfamiliar commit, an unreviewed working-tree change, or a Linear ticket
+   referencing an unknown decision — stop and report it plainly rather than
+   building on it or silently reconciling it.
 
-6. **Uncommitted changes are fair game for the other tool to discard**
-   if they weren't part of an approved plan. Don't leave speculative or
-   unreviewed work sitting in the working tree assuming it'll be picked
-   up later — either get it reviewed and committed, or don't start it.
+6. **Uncommitted changes are not an implicit handover.** Do not assume another
+   agent will understand or preserve speculative work. Either get it reviewed
+   and committed or remove it according to the approved scope.
 
-## One standing instruction specific to this handover
+7. **A coding agent must not declare an architectural decision settled merely
+   because implementation appears to work.** Architectural acceptance and
+   milestone closure require the verification gates defined above.
 
-Antigravity should be pointed at this same CLAUDE.md file (already
-confirmed to be the one actually in the VPS repo) — not a separate
-copy, not a paraphrase. If Antigravity's own tooling requires its
-config in a different location or format, that config should reference
-or include this file's actual content, not restate it from memory.
+## Current documentation entry point
+
+For current Quantivis context, use:
+
+1. `README.md`
+2. `docs/PROJECT_PRINCIPLES.md`
+3. `docs/ARCHITECTURE.md`
+4. `docs/METHODOLOGY.md`
+5. `docs/DATA_MODEL.md`
+6. Relevant `docs/adr/` records
+7. `docs/DECISIONS.md`
+8. `docs/ROADMAP.md`
+
+`docs/versions/v0.1/` is historical documentation and is not a current
+architecture source unless the task explicitly concerns historical lineage.
 
