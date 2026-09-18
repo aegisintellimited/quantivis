@@ -5,13 +5,15 @@ from app.config import settings
 from app.routers import assessments, auth, organisations
 
 app = FastAPI(
-    title="AEG-8 Cyber Risk Quantification API",
-    version="0.1.0",
+    title="Quantivis Cyber Risk Quantification API",
+    version="1.0.0",
     description=(
-        "API layer for the AEG-8 platform. Authentication, organisation "
-        "membership, and a minimal Assessment calibration endpoint (QUAN-37) "
-        "-- no general Assessment CRUD yet. Simulation and results endpoints "
-        "are added in later milestones."
+        "API layer for the Quantivis platform. Provides authentication, "
+        "organisation management, assessment lifecycle governance, FAIR-based "
+        "calibration, Review Gate controls, authoritative Monte Carlo simulation "
+        "with analytical provenance, Programme Value synthesis, Leave-One-Out "
+        "Control Contribution, prospective What-If investment analysis, and "
+        "executive reporting."
     ),
 )
 

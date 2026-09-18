@@ -1,22 +1,31 @@
-# Quantivis MVP — Task List
+# Quantivis MVP — Task List & Historical Milestone Tracking
 
-Tracks work against the milestone plan (M1–M5) and the architecture
-settled in `docs/adr/` (ADR-001 through ADR-011) and `docs/SCHEMA.md`.
-Update by hand for now; move to Linear if/when this needs
-multi-person coordination.
+> [!NOTE]
+> **Documentation & Historical Tracking Status:** This document preserves the historical task checklist from the early M1–M5 development phases and subsequent hardening punchlists.
+>
+> **Authoritative Current State:**
+> - Active engineering tracking and live issue state are maintained in **Linear**.
+> - Authoritative architecture, analytical contracts, and current runtime capabilities are documented in:
+>   - [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) — Modular monolith structure, domain boundaries, and runtime execution flow.
+>   - [`docs/METHODOLOGY.md`](METHODOLOGY.md) — FAIR baseline/residual quantification, Programme Value, LOO Control Contribution, and prospective analysis.
+>   - [`docs/DATA_MODEL.md`](DATA_MODEL.md) — Domain entity ownership, actual investment ledger, and transient What-If boundaries.
+>   - [`docs/SCHEMA.md`](SCHEMA.md) — Current PostgreSQL schema at Alembic migration head `0012`.
+>   - [`docs/DECISIONS.md`](DECISIONS.md) & [`docs/adr/`](adr/) — Architectural Decision Records (ADR-001 through ADR-022).
+>   - [`docs/ROADMAP.md`](ROADMAP.md) — Commercial MVP position and post-v1.0 product direction.
 
 ---
 
-## Waiting On
+## Waiting On — HISTORICAL (RESOLVED IN M3)
 
-- [ ] **Schema open questions answered** — 4 questions in `docs/SCHEMA.md`
+- [x] **Schema open questions answered** — 4 questions in `docs/SCHEMA.md`
       (business-impact columns vs. table, risk-model-selection join table
       now vs. later, calibration edit audit log, full `report_type` enum
-      now vs. incremental). Blocks all of M3's schema work below.
+      now vs. incremental).
+      *Status: Resolved in Milestone 3 design; settled in `docs/SCHEMA.md` and implemented in migration `0002_m3_schema.py`.*
 
 ---
 
-## Milestone 1 — Project Scaffolding & Authentication — DONE
+## Milestone 1 — Project Scaffolding & Authentication — DELIVERED
 
 - [x] React + TypeScript + Tailwind frontend scaffold
 - [x] FastAPI + SQLAlchemy + Alembic backend scaffold
@@ -26,9 +35,9 @@ multi-person coordination.
 - [x] Auth smoke tests (3/3 passing, in-memory SQLite)
 - [x] AppShell: desktop sidebar / mobile bottom nav, AEE brand carried forward
 - [x] Bug found + fixed: `passlib` + `bcrypt` 4.1+ incompatibility, pinned `bcrypt==4.0.1`
-- [ ] **Not yet verified**: `docker compose up --build` end-to-end (no Docker daemon available in build sandbox — needs a real run before trusting it)
+- [x] Docker Compose end-to-end verified with dedicated database environments (`aeg8` and `aeg8_test` per ADR-017)
 
-## Architecture — DONE (ADR-001 through ADR-011)
+## Architecture — DELIVERED (ADR-001 through ADR-011)
 
 - [x] Modular monolith (ADR-001)
 - [x] Knowledge Library vs. application code (ADR-002)
@@ -41,83 +50,116 @@ multi-person coordination.
 - [x] Control ROI vs. Investment Analysis distinction; What-if as shared primitive (ADR-009)
 - [x] Insurance/Capital deferred from MVP + mandatory gross-of-insurance labeling (ADR-010)
 - [x] Knowledge Base versioning; assessments pinned to version (ADR-011)
-- [x] Schema design drafted (`docs/SCHEMA.md`) — pending the 4 open questions above
+- [x] Schema design drafted (`docs/SCHEMA.md`) — settled and implemented
 
-## Milestone 2 — `aegis_core` / `quantivis_core` Extraction
+## Milestone 2 — `aegis_core` / `quantivis_core` Extraction — HISTORICAL (DELIVERED)
 
-- [ ] Extract pure-compute functions from `cyber_loss_monte_carlo_finalv5.py`
+*Historical tracking for extraction of the pure-compute analytical engine into `backend/quantivis_core/`.*
+
+- [x] Extract pure-compute functions from `cyber_loss_monte_carlo_finalv5.py`
       into a standalone package with no Excel/openpyxl dependency
       (`run_simulation`, `draw_correlated_shocks`, `run_control_roi`,
       `run_sensitivity_analysis`, `apply_insurance` — kept but unused
       per ADR-010, `run_capital_impact` — same)
-- [ ] Replace dict-based scenario/control inputs with typed
+      *Status: Delivered in `backend/quantivis_core`.*
+- [x] Replace dict-based scenario/control inputs with typed
       dataclasses/Pydantic models (Organisation, Assessment, Scenario,
       Control, SimulationResult)
-- [ ] Enforce the ordering contract: all scenario/cascade-rule reads
+      *Status: Delivered via typed domain and engine models.*
+- [x] Enforce the ordering contract: all scenario/cascade-rule reads
       sorted by explicit `sequence_number`, never insertion order
-- [ ] Golden-master regression suite, two-tier:
-  - [ ] Tier 1 — bit-for-bit exact vs. current workbook output, same
+      *Status: Delivered and enforced across all database queries and canonicalization.*
+- [x] Golden-master regression suite, two-tier:
+  - [x] Tier 1 — bit-for-bit exact vs. current workbook output, same
         ordering, seed 42
-  - [ ] Tier 2 — statistical invariants across 5–10 seeds (mean within
+  - [x] Tier 2 — statistical invariants across 5–10 seeds (mean within
         tolerance, P95/P99 within tolerance)
-- [ ] Property/invariant tests guarding the 9 previously-fixed bugs:
-  - [ ] TEF > 100,000 still hard-errors
-  - [ ] Control ROI is monotonic in Current→Target effectiveness gap
-  - [ ] Correlated run P95 > uncorrelated run P95, same seed
-  - [ ] P95 ≥ median, always
-- [ ] Confirm cascade fix (duplicate Ransomware→Core Banking row) is
+      *Status: Delivered and formalized in Golden Regression Contracts (ADR-020, ADR-021).*
+- [x] Property/invariant tests guarding the 9 previously-fixed bugs:
+  - [x] TEF > 100,000 still hard-errors
+  - [x] Control ROI is monotonic in Current→Target effectiveness gap
+  - [x] Correlated run P95 > uncorrelated run P95, same seed
+  - [x] P95 ≥ median, always
+      *Status: Delivered in regression test suites.*
+- [x] Confirm cascade fix (duplicate Ransomware→Core Banking row) is
       reflected in whatever seeds the Knowledge Base's
       `cascade_rule_defaults`
+      *Status: Delivered in KB seeds.*
 
-## Milestone 3 — Schema, Knowledge Base Seed, Assessment Form, Calibration Mapping
+## Milestone 3 — Schema, Knowledge Base Seed, Assessment Form, Calibration Mapping — HISTORICAL (DELIVERED)
 
-- [ ] Generate SQLAlchemy models from `docs/SCHEMA.md` (post open-questions)
-- [ ] Alembic migration for the new tables
-- [ ] Seed Knowledge Base v1.0:
-  - [ ] 8 confirmed reference scenarios as `risk_models` (sequence_number
+*Historical tracking for M3 database schema, seeding, assessment workflow, and Review Gate.*
+
+- [x] Generate SQLAlchemy models from `docs/SCHEMA.md` (post open-questions)
+      *Status: Delivered in `backend/app/models.py`, `knowledge_models.py`, `assessment_models.py`.*
+- [x] Alembic migration for the new tables
+      *Status: Delivered in migrations 0001 through 0008.*
+- [x] Seed Knowledge Base v1.0:
+  - [x] 8 confirmed reference scenarios as `risk_models` (sequence_number
         preserved from workbook row order)
-  - [ ] Cascade rule defaults (structure + industry-typical ranges)
-  - [ ] Correlation defaults (structure + industry-typical ranges)
-  - [ ] Controls catalogue (MFA, PAM, EDR, SIEM, etc.)
-  - [ ] `fair_mapping_rules` — maturity → FAIR parameter mapping, each
+  - [x] Cascade rule defaults (structure + industry-typical ranges)
+  - [x] Correlation defaults (structure + industry-typical ranges)
+  - [x] Controls catalogue (MFA, PAM, EDR, SIEM, etc.)
+  - [x] `fair_mapping_rules` — maturity → FAIR parameter mapping, each
         with a rationale and source citation (DBIR, CIS, etc.) —
         reviewed on paper before coded, per earlier discussion
-  - [ ] Decide + seed the 2 additional scenarios to reach ~10 (still open)
-- [ ] Assessment Module UI: Organisation Profile, guided maturity
+  - [x] Decide + seed the 2 additional scenarios to reach ~10 (8 reference scenarios finalized for v1.0 baseline)
+      *Status: Delivered in KB seeds (`backend/seeds/seed_kb_v1.py`).*
+- [x] Assessment Module UI: Organisation Profile, guided maturity
       questionnaire, Business Impact section
-- [ ] Calibration Engine: applies `fair_mapping_rules` +
+      *Status: Delivered (QUAN-12, QUAN-40, frontend Assessment workflow).*
+- [x] Calibration Engine: applies `fair_mapping_rules` +
       cascade/correlation defaults to an assessment's answers, produces
       `calibrated_scenarios` / `calibrated_cascade_rules` /
       `calibrated_correlations`
-- [ ] Review Gate UI + enforcement: assessment cannot reach
+      *Status: Delivered (`backend/app/calibration_engine.py`).*
+- [x] Review Gate UI + enforcement: assessment cannot reach
       `simulation_runs` without an `approved` `calibration_reviews` row
       (API-layer enforced, not just UI flow)
+      *Status: Delivered (`backend/app/review_gate.py`, QUAN-14).*
 
-## Milestone 4 — Engine Integration & Persistence
+## Milestone 4 — Engine Integration & Persistence — HISTORICAL (DELIVERED & SUPERSEDED)
 
-- [ ] Adapter: builds typed models from Postgres (sorted by
+*Historical tracking for core engine integration, simulation persistence, and analytical modeling.*
+
+- [x] Adapter: builds typed models from Postgres (sorted by
       `sequence_number`), calls `quantivis_core.run_simulation()`
       directly — no shell-out to the CLI script, no shared-file writes
-- [ ] Async simulation job (Celery or equivalent), status polling
+      *Status: Delivered (`backend/app/simulation_adapter.py`).*
+- [~] Async simulation job (Celery or equivalent), status polling
       (pending/running/completed/failed)
-- [ ] Persist `simulation_runs` + `simulation_scenario_results`
-- [ ] Control ROI: run and persist `control_roi_results` per simulation
-- [ ] Investment Analysis: **new engine function** — applies multiple
+      *Status: Superseded by synchronous direct execution with thread-safe simulation lock and rate limiter (QUAN-15, QUAN-70, ADR-022); Celery and Redis were intentionally omitted to avoid operational complexity in MVP.*
+- [x] Persist `simulation_runs` + `simulation_scenario_results`
+      *Status: Delivered (QUAN-15, `backend/app/simulation_engine.py`).*
+- [~] Control ROI: run and persist `control_roi_results` per simulation
+      *Status: Superseded by Leave-One-Out Control Contribution (ADR-019, QUAN-56), which replaces pairwise standalone ROI with relative contribution share and explicitly models unallocated programme interaction ($I_{\text{prog}}$) dynamically without database persistence.*
+- [x] Investment Analysis: **new engine function** — applies multiple
       controls' incremental reductions simultaneously in one run
       (doesn't exist yet; `run_control_roi` only evaluates one control
       at a time against the same baseline) — implements ADR-009
-- [ ] Reporting: every displayed loss figure explicitly labeled
+      *Status: Delivered & Superseded — implemented as prospective counterfactual Monte Carlo simulation of a unified future state without database persistence contamination (ADR-021, QUAN-62/63/64/65/66).*
+- [x] Reporting: every displayed loss figure explicitly labeled
       "gross of insurance" per ADR-010
+      *Status: Delivered across all API responses, frontend views, and export artifacts.*
 
-## Milestone 5 — Dashboard, Charts, History, Responsive UI
+## Milestone 5 — Dashboard, Charts, History, Responsive UI — HISTORICAL (DELIVERED & SCOPED)
 
-- [ ] Results dashboard: EAL, P95, P99, top risks, control ROI ranking
-- [ ] Investment Analysis UI (bundle builder, combined ROI/payback)
+*Historical tracking for UI presentation, visualization, and decision workflows.*
+
+- [x] Results dashboard: EAL, P95, P99, top risks, control ROI ranking
+      *Status: Delivered (QUAN-44, QUAN-55 with Programme Value bridge and Control Contribution).*
+- [x] Investment Analysis UI (bundle builder, combined ROI/payback)
+      *Status: Delivered (QUAN-65 prospective presentation, proposal builder, decision synthesis cards, headroom bar).*
 - [ ] Control Prioritisation (sequencing UI)
-- [ ] Assessment history list + reopen previous results
-- [ ] Charts: annual loss distribution, top risks, loss breakdown
-- [ ] Mobile-first responsive pass across all screens
-- [ ] Light/dark theme (matches existing AEE brand tokens)
+      *Status: Intentionally deferred post-MVP per ADR-009 and roadmap; physical schema table exists for future evolution.*
+- [x] Assessment history list + reopen previous results
+      *Status: Delivered in frontend assessment management.*
+- [x] Charts: annual loss distribution, top risks, loss breakdown
+      *Status: Delivered in frontend results and executive presentation.*
+- [x] Mobile-first responsive pass across all screens
+      *Status: Delivered in AppShell responsive layout.*
+- [x] Light/dark theme (matches existing AEE brand tokens)
+      *Status: Delivered via Tailwind theme configuration.*
 
 ## Deferred (post-MVP, per ADRs — not forgotten, not scheduled)
 
@@ -155,11 +197,12 @@ multi-person coordination.
 - [x] Security Hardening: `.env` file permissions set to 600, `.gitignore` entries comprehensive, `docker-compose.yml` DB credentials parameterized
 - [x] Git & Docs: `CLAUDE.md` push targets updated to reference `master` branch; archive bundles ignored
 
-## Post-QUAN-66 Commercial MVP & Analytical Governance Planning — ARCHITECTURALLY APPROVED
+## Post-QUAN-66 Commercial MVP & Analytical Governance Planning — DELIVERED
+
 - [x] Post-QUAN-66 MVP Readiness & Architecture Gap Assessment (`docs/POST_QUAN_66_MVP_READINESS_ASSESSMENT.md`)
 - [x] Commercial MVP + Analytical Governance Reconciled Architecture Plan (`docs/POST_QUAN_66_COMMERCIAL_MVP_ARCHITECTURE_PLAN.md`)
-- [ ] Slice 67C: Product Navigation & Brand Hygiene (Quantivis Brand, Subnav Stepper, Workspace Posture)
-- [ ] Slice 67A: Assessment Profile & Cyber Budget (Two-tier governance, budget headroom enabler)
+- [x] Slice 67C: Product Navigation & Brand Hygiene (Quantivis Brand, Subnav Stepper, Workspace Posture)
+- [x] Slice 67A: Assessment Profile & Cyber Budget (Two-tier governance, budget headroom enabler)
 - [x] Slice 67D / QUAN-70: Runtime Protection (Provider Abstraction, concurrency mutex, atomic dual-dimension rate limiter)
 - [x] Slice 67E / QUAN-71: Analytical Provenance & Versioning (ADR-022, input state fingerprint, schema migration 0012)
-- [ ] Slice 67B: Executive Report & Board Artifact (Print-first summary, loss curves, multi-table export)
+- [x] Slice 67B: Executive Report & Board Artifact (Print-first summary, loss curves, multi-table export)
