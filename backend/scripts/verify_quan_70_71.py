@@ -112,7 +112,6 @@ def main() -> None:
     require(migration, r'down_revision.*"0011"', "migration parent 0011")
     for column in ("input_state_fingerprint", "git_commit_sha", "contract_version"):
         require(migration, rf'Column\("{column}"', f"migration column {column}")
-        require(migration, rf'Column\\("{column}"', f"migration column {column}")
     ok("QUAN-71 migration 0012 contract is present and nullable")
 
     # 3. Runtime protection contract.
