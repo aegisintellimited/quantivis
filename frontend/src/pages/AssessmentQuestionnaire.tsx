@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { fetchAssessment } from "../api/assessments";
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchAssessmentControls, submitControlResponses, type MaturityLevel } from "../api/questionnaire";
 import { AssessmentSubNav } from "../components/AssessmentSubNav";
@@ -17,6 +18,14 @@ import { ErrorState, LoadingState } from "../components/QueryState";
  * are touched server-side (per-control upsert, app/questionnaire.py) --
  * a previously-saved answer for a control not touched in this save is
  * never silently erased.
+ *
+ * Patch v1.0.2:
+ * - P1: entire visible option card is a semantic <label> associated with the
+ *   radio input (aria-label preserves the exact tier name for accessibility),
+ *   allowing clicks anywhere on the card, guidance text, or label to register.
+ * - P2: when assessment.status === "approved", questionnaire transitions to
+ *   read-only: inputs are disabled, locked banner is shown, and save action
+ *   is hidden to prevent misleading UI and backend 409 Conflict.
  */
 const MATURITY_OPTIONS: { value: MaturityLevel; label: string }[] = [
   { value: "not_implemented", label: "Not Implemented" },
@@ -28,6 +37,13 @@ const MATURITY_OPTIONS: { value: MaturityLevel; label: string }[] = [
 export function AssessmentQuestionnairePage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
+
+  const assessmentQuery = useQuery({
+    queryKey: ["assessment", id],
+    queryFn: () => fetchAssessment(id as string),
+    enabled: Boolean(id),
+    retry: queryRetryPolicy,
+  });
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["assessmentControls", id],
@@ -60,7 +76,7 @@ export function AssessmentQuestionnairePage() {
     },
   });
 
-  if (isLoading) {
+  if (isLoading || assessmentQuery.isLoading) {
     return <LoadingState />;
   }
 
@@ -68,9 +84,15 @@ export function AssessmentQuestionnairePage() {
     return <ErrorState error={classifyApiError(error)} />;
   }
 
+  if (assessmentQuery.error) {
+    return <ErrorState error={classifyApiError(assessmentQuery.error)} />;
+  }
+
   if (!data) {
     return null;
   }
+
+  const isApproved = assessmentQuery.data?.status?.toLowerCase() === "approved";
 
   return (
     <div>
@@ -91,6 +113,23 @@ export function AssessmentQuestionnairePage() {
         </Link>
       </div>
 
+      {isApproved && (
+        <div
+          role="status"
+          className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-slate-200"
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-amber-400 font-semibold">Assessment Locked</span>
+            <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-400 uppercase tracking-wider">
+              Approved
+            </span>
+          </div>
+          <p className="mt-1 text-slate-300">
+            This assessment is approved. Questionnaire answers are locked in read-only mode.
+          </p>
+        </div>
+      )}
+
       <div className="mt-6 flex flex-col gap-3">
         {data.map((control) => (
           <div key={control.code} className="rounded-xl border border-white/5 bg-surface-card p-4 shadow-card">
@@ -107,32 +146,36 @@ export function AssessmentQuestionnairePage() {
                 const tier = control.tiers.find((t) => t.level === option.value);
                 const isSelected = (answers[control.code] ?? control.current_maturity_level) === option.value;
                 return (
-                  <div
+                  <label
                     key={option.value}
-                    className={`flex items-baseline gap-3 rounded-md border px-3 py-2 text-xs ${
+                    data-testid={`option-${control.code}-${option.value}`}
+                    className={`flex items-baseline gap-3 rounded-md border px-3 py-2 text-xs transition-colors ${
+                      isApproved ? "cursor-default" : "cursor-pointer"
+                    } ${
                       isSelected
                         ? "border-accent bg-accent/20 text-white"
+                        : isApproved
+                        ? "border-white/5 text-slate-400 opacity-75"
                         : "border-white/10 text-slate-300 hover:bg-navy-light"
                     }`}
                   >
-                    {/* Only the option label lives inside the <label>, so the
-                        radio's accessible name stays exactly "Basic"/"Advanced"/
-                        etc. -- the guidance text below is always-visible
-                        (per the QUAN-12-guidance decision against tooltips),
-                        not part of the control's accessible name. */}
-                    <label className="flex shrink-0 cursor-pointer items-baseline gap-2 font-medium">
-                      <input
-                        type="radio"
-                        name={`maturity-${control.code}`}
-                        value={option.value}
-                        checked={isSelected}
-                        onChange={() => setAnswers((prev) => ({ ...prev, [control.code]: option.value }))}
-                        className="sr-only"
-                      />
-                      {option.label}
-                    </label>
+                    <input
+                      type="radio"
+                      name={`maturity-${control.code}`}
+                      value={option.value}
+                      checked={isSelected}
+                      disabled={isApproved}
+                      aria-label={option.label}
+                      onChange={() => {
+                        if (!isApproved) {
+                          setAnswers((prev) => ({ ...prev, [control.code]: option.value }));
+                        }
+                      }}
+                      className="sr-only"
+                    />
+                    <span className="shrink-0 font-medium">{option.label}</span>
                     {tier && <span className="text-slate-400">{tier.description}</span>}
-                  </div>
+                  </label>
                 );
               })}
             </div>
@@ -146,14 +189,16 @@ export function AssessmentQuestionnairePage() {
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => mutation.mutate()}
-        disabled={mutation.isPending || Object.keys(answers).length === 0}
-        className="mt-6 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
-      >
-        {mutation.isPending ? "Saving…" : "Save answers"}
-      </button>
+      {!isApproved && (
+        <button
+          type="button"
+          onClick={() => mutation.mutate()}
+          disabled={mutation.isPending || Object.keys(answers).length === 0}
+          className="mt-6 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+        >
+          {mutation.isPending ? "Saving…" : "Save answers"}
+        </button>
+      )}
       {mutation.isSuccess && !mutation.isPending && <p className="mt-2 text-sm text-emerald-400">Answers saved.</p>}
     </div>
   );
