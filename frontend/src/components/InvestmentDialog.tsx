@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-
-import type {
-  CostType,
-  InvestmentCategory,
-  SecurityInvestmentCreateIn,
-  SecurityInvestmentOut,
+import {
+  calculateAnnualisedInvestment,
+  getElapsedDays,
+  type CostType,
+  type InvestmentCategory,
+  type SecurityInvestmentCreateIn,
+  type SecurityInvestmentOut,
 } from "../api/investments";
+import { formatCompactCurrency, formatCurrency } from "../api/investmentAnalysis";
 
 const CATEGORY_LABELS: Record<InvestmentCategory, string> = {
   product_licence: "Product Licence",
@@ -46,6 +48,22 @@ export function InvestmentDialog({
   const [isReferenceCost, setIsReferenceCost] = useState(false);
   const [notes, setNotes] = useState("");
   const [clientError, setClientError] = useState<string | null>(null);
+
+  const parsedAmt = parseFloat(amount);
+  const isAmountValid = !isNaN(parsedAmt) && parsedAmt > 0;
+  const elapsedDays = getElapsedDays(periodStart, periodEnd);
+  const isOpexShortPeriod =
+    costType === "OPEX" && elapsedDays !== null && elapsedDays > 0 && elapsedDays < 90;
+
+  const annualisedPreview = isAmountValid
+    ? calculateAnnualisedInvestment({
+        cost_type: costType,
+        amount: parsedAmt,
+        period_start: periodStart,
+        period_end: periodEnd,
+        amortisation_years: parseInt(amortisationYears, 10),
+      })
+    : null;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -324,6 +342,59 @@ export function InvestmentDialog({
             <p className="mt-1 text-xs text-slate-500">
               Useful life across which capital investment is amortised for Programme Value.
             </p>
+          </div>
+        )}
+
+        {/* Live Annualised Calculation Preview & Short-Period Transparency */}
+        {annualisedPreview !== null && (
+          <div className="rounded-lg border border-sky-500/30 bg-sky-950/30 p-3.5 space-y-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-sky-300">
+                Annualised Run-Rate Calculation Preview
+              </span>
+              <span className="font-mono text-sm font-bold text-white">
+                {formatCurrency(annualisedPreview, currency, { showCents: true })} / yr
+                {formatCompactCurrency(annualisedPreview, currency) && (
+                  <span className="ml-1 text-xs text-sky-400 font-normal">
+                    ({formatCompactCurrency(annualisedPreview, currency)}/yr)
+                  </span>
+                )}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-slate-300 pt-1.5 border-t border-sky-500/20">
+              <div>
+                <span className="text-slate-400 block">Nominal Spend:</span>
+                <span className="font-mono text-white font-medium">
+                  {formatCurrency(parsedAmt, currency, { showCents: true })}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">
+                  {costType === "OPEX" ? "Expenditure Period:" : "Useful Life:"}
+                </span>
+                <span className="font-mono text-white font-medium">
+                  {costType === "OPEX" ? `${elapsedDays} days` : `${amortisationYears} years`}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">Methodology:</span>
+                <span className="text-slate-300">
+                  {costType === "OPEX" ? "365.25-day run-rate" : "Straight-line amortisation"}
+                </span>
+              </div>
+            </div>
+
+            {isOpexShortPeriod && (
+              <div className="rounded-md border border-amber-500/50 bg-amber-500/15 p-2.5 text-amber-200 mt-2">
+                <div className="font-semibold flex items-center gap-1.5 text-amber-300">
+                  <span>⚠️</span> Short investment period (&lt; 90 days)
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-amber-100">
+                  This expenditure period is <strong>{elapsedDays} days</strong>. Quantivis will annualise the amount to estimate an annual run-rate (365.25-day convention) for Programme Value comparisons. This {formatCurrency(parsedAmt, currency)} spend will be evaluated as an annual run-rate of approximately <strong>{formatCompactCurrency(annualisedPreview, currency)}/yr</strong> ({formatCurrency(annualisedPreview, currency)}/yr).
+                </p>
+              </div>
+            )}
           </div>
         )}
 

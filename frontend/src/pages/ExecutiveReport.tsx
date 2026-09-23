@@ -1,10 +1,18 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 
+import { apiClient } from "../api/client";
 import { classifyApiError, queryRetryPolicy } from "../api/errors";
 import { fetchExecutiveExport } from "../api/export";
-import { formatCurrency, formatRatio, InvestmentAnalysisOut } from "../api/investmentAnalysis";
+import {
+  formatCompactCurrency,
+  formatCurrency,
+  formatRatio,
+  InvestmentAnalysisOut,
+} from "../api/investmentAnalysis";
 import { AssessmentSubNav } from "../components/AssessmentSubNav";
+import { InfoTooltip } from "../components/InfoTooltip";
 import { ErrorState, LoadingState } from "../components/QueryState";
 import { SimulationTriggerPanel } from "../components/SimulationTriggerPanel";
 
@@ -15,6 +23,46 @@ export function ExecutiveReportPage({
 } = {}) {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
+  const [isExporting, setIsExporting] = useState<"json" | "csv" | null>(null);
+
+  const handleExport = async (format: "json" | "csv") => {
+    try {
+      setIsExporting(format);
+      if (format === "json") {
+        const response = await apiClient.get(`/api/assessments/${id}/export`, {
+          params: { format: "json" },
+        });
+        const jsonStr = JSON.stringify(response.data, null, 2);
+        const blob = new Blob([jsonStr], { type: "application/json" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.setAttribute("download", `assessment-${id}-export.json`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+      } else {
+        const response = await apiClient.get(`/api/assessments/${id}/export`, {
+          params: { format: "csv" },
+          responseType: "blob",
+        });
+        const blob = new Blob([response.data], { type: "text/csv;charset=utf-8;" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.setAttribute("download", `assessment-${id}-export.csv`);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      console.error("Executive export download failed:", err);
+    } finally {
+      setIsExporting(null);
+    }
+  };
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["executiveExport", id],
@@ -45,8 +93,12 @@ export function ExecutiveReportPage({
     return null;
   }
 
-  const { assessment, simulation, programme_value, scenarios, control_contribution, provenance } = data;
+  const { assessment, simulation, programme_value, scenarios, investments, control_contribution, provenance } = data;
   const currency = programme_value?.reporting_currency || "NGN";
+
+  const nominalActualSpend = (investments || [])
+    .filter((inv) => !inv.is_reference_cost && (inv.currency === currency || !inv.currency))
+    .reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
 
   const hasSimulation = Boolean(simulation && simulation.exposure);
 
@@ -79,20 +131,22 @@ export function ExecutiveReportPage({
           >
             <span>🖨️</span> Print / Save as PDF
           </button>
-          <a
-            href={`/api/assessments/${id}/export?format=csv`}
-            download
-            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface-raised px-3 py-2 text-xs font-medium text-slate-300 hover:bg-navy-light hover:text-white transition-colors"
+          <button
+            type="button"
+            onClick={() => handleExport("csv")}
+            disabled={isExporting !== null}
+            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface-raised px-3 py-2 text-xs font-medium text-slate-300 hover:bg-navy-light hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <span>📊</span> Export CSV
-          </a>
-          <a
-            href={`/api/assessments/${id}/export?format=json`}
-            download
-            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface-raised px-3 py-2 text-xs font-medium text-slate-300 hover:bg-navy-light hover:text-white transition-colors"
+            <span>📊</span> {isExporting === "csv" ? "Exporting..." : "Export CSV"}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleExport("json")}
+            disabled={isExporting !== null}
+            className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface-raised px-3 py-2 text-xs font-medium text-slate-300 hover:bg-navy-light hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <span>📄</span> Export JSON
-          </a>
+            <span>📄</span> {isExporting === "json" ? "Exporting..." : "Export JSON"}
+          </button>
         </div>
       </div>
 
@@ -185,57 +239,120 @@ export function ExecutiveReportPage({
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
               {/* Pillar 1: Baseline EAL */}
               <div className="rounded-xl border border-white/5 print:border-slate-200 bg-surface-raised print:bg-slate-50 p-4 space-y-1">
-                <div className="text-xs text-slate-400 print:text-slate-600">Baseline Risk Exposure</div>
+                <div className="flex items-center justify-between">
+                  <div className="text-xs text-slate-400 print:text-slate-600">Baseline Risk Exposure</div>
+                  <InfoTooltip
+                    title="Baseline EAL (Expected Annual Loss)"
+                    text="Inherent financial loss per year under zero or minimum baseline controls, modelled via Monte Carlo simulation."
+                  />
+                </div>
                 <div className="font-mono text-xl font-bold text-white print:text-slate-900">
-                  {formatCurrency(simulation?.exposure.baseline_eal_mean, currency)}
+                  {formatCurrency(simulation?.exposure.baseline_eal_mean, currency, { showCents: true })}
+                </div>
+                <div className="font-mono text-xs text-slate-400 print:text-slate-600">
+                  {formatCompactCurrency(simulation?.exposure.baseline_eal_mean, currency)}
                 </div>
                 <div className="text-[11px] text-slate-500">Inherent Expected Annual Loss (Mean)</div>
               </div>
 
               {/* Pillar 2: Residual EAL */}
               <div className="rounded-xl border border-white/5 print:border-slate-200 bg-surface-raised print:bg-slate-50 p-4 space-y-1">
-                <div className="text-xs text-slate-400 print:text-slate-600">Residual Risk Exposure</div>
+                <div className="flex items-center justify-between">
+                  <div className="text-xs text-slate-400 print:text-slate-600">Residual Risk Exposure</div>
+                  <InfoTooltip
+                    title="Residual EAL (Expected Annual Loss)"
+                    text="Remaining expected annual financial loss after accounting for currently calibrated control maturity levels."
+                  />
+                </div>
                 <div className="font-mono text-xl font-bold text-white print:text-slate-900">
-                  {formatCurrency(simulation?.exposure.residual_eal_mean, currency)}
+                  {formatCurrency(simulation?.exposure.residual_eal_mean, currency, { showCents: true })}
+                </div>
+                <div className="font-mono text-xs text-slate-400 print:text-slate-600">
+                  {formatCompactCurrency(simulation?.exposure.residual_eal_mean, currency)}
                 </div>
                 <div className="text-[11px] text-slate-500">Current Calibrated Posture (Mean)</div>
               </div>
 
               {/* Pillar 3: Estimated Financial Risk Reduction */}
               <div className="rounded-xl border border-emerald-500/30 print:border-emerald-700 bg-emerald-500/10 print:bg-emerald-50 p-4 space-y-1">
-                <div className="text-xs font-semibold text-emerald-400 print:text-emerald-800">
-                  Estimated Financial Risk Reduction
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-semibold text-emerald-400 print:text-emerald-800">
+                    Estimated Financial Risk Reduction
+                  </div>
+                  <InfoTooltip
+                    title="Financial Risk Reduction (ΔEAL)"
+                    text="Expected annual financial loss avoided by security controls: Baseline EAL minus Residual EAL."
+                  />
                 </div>
                 <div className="font-mono text-xl font-bold text-emerald-300 print:text-emerald-900">
-                  {formatCurrency(programme_value?.risk_reduction.estimated_financial_risk_reduction, currency)}
+                  {formatCurrency(programme_value?.risk_reduction.estimated_financial_risk_reduction, currency, { showCents: true })}
+                </div>
+                <div className="font-mono text-xs text-emerald-400/80 print:text-emerald-700">
+                  {formatCompactCurrency(programme_value?.risk_reduction.estimated_financial_risk_reduction, currency)}
                 </div>
                 <div className="text-[11px] text-emerald-400/80 print:text-emerald-700">
                   Baseline EAL − Residual EAL (ΔEAL)
                 </div>
               </div>
 
-              {/* Pillar 4: Actual Annualised Security Investment */}
+              {/* Pillar 4: Annualised Actual Security Investment */}
               <div className="rounded-xl border border-white/5 print:border-slate-200 bg-surface-raised print:bg-slate-50 p-4 space-y-1">
-                <div className="text-xs text-slate-400 print:text-slate-600">
-                  Actual Security Investment
+                <div className="flex items-center justify-between">
+                  <div className="text-xs text-slate-400 print:text-slate-600">
+                    Annualised Actual Security Investment
+                  </div>
+                  <InfoTooltip
+                    title="Annualised Security Investment"
+                    text="Annual run-rate of actual security investments. Multi-year CAPEX is amortised and short-period OPEX is normalised to a 365.25-day annual basis."
+                  />
                 </div>
                 <div className="font-mono text-xl font-bold text-white print:text-slate-900">
-                  {formatCurrency(programme_value?.investments.annualised_actual_spend, currency)}
+                  {formatCurrency(programme_value?.investments.annualised_actual_spend, currency, { showCents: true })}
                 </div>
-                <div className="text-[11px] text-slate-500">Annualised Actual Run-Rate</div>
+                <div className="font-mono text-xs text-slate-400 print:text-slate-600">
+                  {formatCompactCurrency(programme_value?.investments.annualised_actual_spend, currency)}
+                </div>
+                <div className="mt-2 pt-2 border-t border-white/5 print:border-slate-200 text-[11px] text-slate-400">
+                  <div className="flex items-center justify-between">
+                    <span>Nominal Recorded Spend:</span>
+                    <InfoTooltip
+                      title="Nominal Recorded Spend"
+                      text="The un-annualised cash expenditure actually entered for the specified period, before annual run-rate normalisation."
+                    />
+                  </div>
+                  <div className="font-mono font-medium text-slate-200 print:text-slate-800 text-xs">
+                    {formatCurrency(nominalActualSpend, currency, { showCents: true })}
+                    <span className="ml-1 text-[10px] text-slate-400 font-mono">
+                      ({formatCompactCurrency(nominalActualSpend, currency)})
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-500">Un-annualised cash expenditure</div>
+                </div>
               </div>
 
               {/* Pillar 5: Modelled Net Programme Value */}
               <div className="rounded-xl border border-accent/30 print:border-indigo-700 bg-accent/10 print:bg-indigo-50 p-4 space-y-1">
-                <div className="text-xs font-semibold text-accent print:text-indigo-800">
-                  Modelled Net Programme Value
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-semibold text-accent print:text-indigo-800">
+                    Modelled Net Programme Value
+                  </div>
+                  <InfoTooltip
+                    title="Modelled Net Programme Value"
+                    text="Estimated Financial Risk Reduction minus Annualised Security Investment. Positive values indicate risk reduction exceeds expenditure."
+                  />
                 </div>
                 <div className="font-mono text-xl font-bold text-white print:text-indigo-950">
                   {programme_value?.programme_value.modelled_net_programme_value !== null &&
                   programme_value?.programme_value.modelled_net_programme_value !== undefined
-                    ? formatCurrency(programme_value.programme_value.modelled_net_programme_value, currency)
+                    ? formatCurrency(programme_value.programme_value.modelled_net_programme_value, currency, { showCents: true })
                     : "—"}
                 </div>
+                {programme_value?.programme_value.modelled_net_programme_value !== null &&
+                programme_value?.programme_value.modelled_net_programme_value !== undefined && (
+                  <div className="font-mono text-xs text-slate-400 print:text-indigo-700">
+                    {formatCompactCurrency(programme_value.programme_value.modelled_net_programme_value, currency)}
+                  </div>
+                )}
                 <div className="text-[11px] text-slate-400 print:text-indigo-700">
                   Risk Reduction − Investment
                 </div>
@@ -243,8 +360,14 @@ export function ExecutiveReportPage({
 
               {/* Pillar 6: Cost Effectiveness */}
               <div className="rounded-xl border border-gold/30 print:border-amber-700 bg-gold/10 print:bg-amber-50 p-4 space-y-1">
-                <div className="text-xs font-semibold text-gold print:text-amber-800">
-                  Cost Effectiveness
+                <div className="flex items-center justify-between">
+                  <div className="text-xs font-semibold text-gold print:text-amber-800">
+                    Cost Effectiveness
+                  </div>
+                  <InfoTooltip
+                    title="Cost Effectiveness Ratio"
+                    text="Ratio of Estimated Financial Risk Reduction to Annualised Security Investment (ΔEAL ÷ Investment). Ratios above 1.00x indicate positive economic return."
+                  />
                 </div>
                 <div className="font-mono text-xl font-bold text-white print:text-amber-950">
                   {programme_value?.programme_value.cost_effectiveness !== null &&
@@ -261,34 +384,67 @@ export function ExecutiveReportPage({
             {/* Budget Ceiling & Headroom Context */}
             <div className="rounded-xl border border-white/5 print:border-slate-200 bg-surface-raised print:bg-slate-100 p-5 grid grid-cols-1 md:grid-cols-3 gap-6">
               <div>
-                <div className="text-xs text-slate-400 print:text-slate-600">Annual Cyber Budget (Ceiling)</div>
+                <div className="flex items-center justify-between">
+                  <div className="text-xs text-slate-400 print:text-slate-600">Annual Cyber Budget (Ceiling)</div>
+                  <InfoTooltip
+                    title="Annual Cyber Budget"
+                    text="Board-approved cybersecurity expenditure limit for the organisation."
+                  />
+                </div>
                 <div className="mt-1 font-mono text-lg font-semibold text-white print:text-slate-900">
                   {programme_value?.budget_headroom.annual_cyber_budget !== null &&
                   programme_value?.budget_headroom.annual_cyber_budget !== undefined
-                    ? formatCurrency(programme_value.budget_headroom.annual_cyber_budget, currency)
+                    ? formatCurrency(programme_value.budget_headroom.annual_cyber_budget, currency, { showCents: true })
                     : "Not Recorded"}
                 </div>
+                {programme_value?.budget_headroom.annual_cyber_budget !== null &&
+                programme_value?.budget_headroom.annual_cyber_budget !== undefined && (
+                  <div className="font-mono text-xs text-slate-400 print:text-slate-600">
+                    {formatCompactCurrency(programme_value.budget_headroom.annual_cyber_budget, currency)}
+                  </div>
+                )}
                 <div className="text-[11px] text-slate-500">Board-Approved Expenditure Limit</div>
               </div>
 
               <div>
-                <div className="text-xs text-slate-400 print:text-slate-600">Committed Actual Spend</div>
+                <div className="flex items-center justify-between">
+                  <div className="text-xs text-slate-400 print:text-slate-600">Committed Actual Spend</div>
+                  <InfoTooltip
+                    title="Committed Actual Spend"
+                    text="Annualised run-rate of all actual recorded security investments."
+                  />
+                </div>
                 <div className="mt-1 font-mono text-lg font-semibold text-white print:text-slate-900">
-                  {formatCurrency(programme_value?.investments.annualised_actual_spend, currency)}
+                  {formatCurrency(programme_value?.investments.annualised_actual_spend, currency, { showCents: true })}
+                </div>
+                <div className="font-mono text-xs text-slate-400 print:text-slate-600">
+                  {formatCompactCurrency(programme_value?.investments.annualised_actual_spend, currency)}
                 </div>
                 <div className="text-[11px] text-slate-500">
-                  From {programme_value?.investments.actual_investments_count ?? 0} recorded investment(s)
+                  From {programme_value?.investments.actual_investments_count ?? 0} recorded investment(s) (Nominal: {formatCompactCurrency(nominalActualSpend, currency)})
                 </div>
               </div>
 
               <div>
-                <div className="text-xs text-slate-400 print:text-slate-600">Remaining Budget Headroom</div>
+                <div className="flex items-center justify-between">
+                  <div className="text-xs text-slate-400 print:text-slate-600">Remaining Budget Headroom</div>
+                  <InfoTooltip
+                    title="Remaining Budget Headroom"
+                    text="Annual cyber budget ceiling minus committed actual spend. Available financial capital before budget exhaustion."
+                  />
+                </div>
                 <div className="mt-1 font-mono text-lg font-semibold text-emerald-400 print:text-emerald-800">
                   {programme_value?.budget_headroom.remaining_budget_headroom !== null &&
                   programme_value?.budget_headroom.remaining_budget_headroom !== undefined
-                    ? formatCurrency(programme_value.budget_headroom.remaining_budget_headroom, currency)
+                    ? formatCurrency(programme_value.budget_headroom.remaining_budget_headroom, currency, { showCents: true })
                     : "—"}
                 </div>
+                {programme_value?.budget_headroom.remaining_budget_headroom !== null &&
+                programme_value?.budget_headroom.remaining_budget_headroom !== undefined && (
+                  <div className="font-mono text-xs text-slate-400 print:text-slate-600">
+                    {formatCompactCurrency(programme_value.budget_headroom.remaining_budget_headroom, currency)}
+                  </div>
+                )}
                 <div className="text-[11px] text-slate-500">Available Financial Capital</div>
               </div>
             </div>
@@ -311,11 +467,41 @@ export function ExecutiveReportPage({
                 <thead className="bg-surface-raised print:bg-slate-100 text-slate-400 print:text-slate-700 font-semibold border-b border-white/5 print:border-slate-300">
                   <tr>
                     <th className="px-4 py-3">Risk Scenario</th>
-                    <th className="px-4 py-3 text-right">Baseline EAL</th>
-                    <th className="px-4 py-3 text-right">Residual EAL</th>
-                    <th className="px-4 py-3 text-right">P95 Tail Loss</th>
-                    <th className="px-4 py-3 text-right">P99 Extreme Loss</th>
-                    <th className="px-4 py-3 text-right">Realised Reduction</th>
+                    <th className="px-4 py-3 text-right">
+                      Baseline EAL
+                      <InfoTooltip
+                        title="Baseline EAL"
+                        text="Mean inherent Expected Annual Loss for this scenario under zero/baseline controls."
+                      />
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      Residual EAL
+                      <InfoTooltip
+                        title="Residual EAL"
+                        text="Mean Expected Annual Loss for this scenario after calibrated controls."
+                      />
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      P95 Tail Loss
+                      <InfoTooltip
+                        title="P95 Tail Loss"
+                        text="95th percentile annual loss threshold for this scenario."
+                      />
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      P99 Extreme Loss
+                      <InfoTooltip
+                        title="P99 Extreme Loss"
+                        text="99th percentile severe catastrophe loss threshold for this scenario."
+                      />
+                    </th>
+                    <th className="px-4 py-3 text-right">
+                      Realised Reduction
+                      <InfoTooltip
+                        title="Realised Risk Reduction"
+                        text="Mean annual financial loss avoided by calibrated controls for this scenario."
+                      />
+                    </th>
                     <th className="px-4 py-3 text-right">Portfolio Share</th>
                   </tr>
                 </thead>
@@ -327,19 +513,19 @@ export function ExecutiveReportPage({
                         <div className="font-mono text-[10px] text-slate-500">{s.risk_model_code}</div>
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono">
-                        {formatCurrency(s.baseline_mean, currency)}
+                        {formatCurrency(s.baseline_mean, currency, { showCents: true })}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono">
-                        {formatCurrency(s.residual_mean, currency)}
+                        {formatCurrency(s.residual_mean, currency, { showCents: true })}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-amber-300 print:text-amber-800">
-                        {formatCurrency(s.residual_p95, currency)}
+                        {formatCurrency(s.residual_p95, currency, { showCents: true })}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-red-400 print:text-red-700">
-                        {formatCurrency(s.residual_p99, currency)}
+                        {formatCurrency(s.residual_p99, currency, { showCents: true })}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-emerald-400 print:text-emerald-800">
-                        {formatCurrency(s.realised_reduction_mean, currency)}
+                        {formatCurrency(s.realised_reduction_mean, currency, { showCents: true })}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono font-medium">
                         {s.contribution_pct !== null && s.contribution_pct !== undefined

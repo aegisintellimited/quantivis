@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as assessmentsApi from "../api/assessments";
+import { apiClient } from "../api/client";
 import * as exportApi from "../api/export";
 import type { ExecutiveExportOut } from "../api/export";
 import { formatCurrency, formatRatio } from "../api/investmentAnalysis";
@@ -322,7 +323,8 @@ describe("ExecutiveReportPage (QUAN-68.2 / QUAN-68.3 / QUAN-68.4)", () => {
     expect(screen.getByText("Baseline Risk Exposure")).toBeInTheDocument();
     expect(screen.getByText("Residual Risk Exposure")).toBeInTheDocument();
     expect(screen.getByText("Estimated Financial Risk Reduction")).toBeInTheDocument();
-    expect(screen.getByText("Actual Security Investment")).toBeInTheDocument();
+    expect(screen.getByText("Annualised Actual Security Investment")).toBeInTheDocument();
+    expect(screen.getByText(/Nominal Recorded Spend:/)).toBeInTheDocument();
     expect(screen.getByText("Modelled Net Programme Value")).toBeInTheDocument();
     expect(screen.getByText("Cost Effectiveness")).toBeInTheDocument();
 
@@ -574,5 +576,105 @@ describe("ExecutiveReportPage (QUAN-68.2 / QUAN-68.3 / QUAN-68.4)", () => {
     expect(textContent).not.toContain("savings");
     expect(textContent).not.toContain("money saved");
     expect(textContent).not.toContain("avoided loss");
+  });
+
+  it("triggers authenticated apiClient download when Export JSON is clicked", async () => {
+    const user = userEvent.setup();
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue(mockExportData);
+
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: { export_version: "1.0", assessment: { id: "asm-board-1" } },
+      headers: {},
+    });
+
+    // Mock URL.createObjectURL and revokeObjectURL
+    const createObjectURLSpy = vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:http://localhost/fake-uuid");
+    const revokeObjectURLSpy = vi.spyOn(window.URL, "revokeObjectURL").mockImplementation(() => {});
+
+    renderExecutiveReport("asm-board-1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Export JSON/i })).toBeInTheDocument();
+    });
+
+    const exportBtn = screen.getByRole("button", { name: /Export JSON/i });
+    await user.click(exportBtn);
+
+    expect(getSpy).toHaveBeenCalledWith("/api/assessments/asm-board-1/export", {
+      params: { format: "json" },
+    });
+    expect(createObjectURLSpy).toHaveBeenCalled();
+    expect(revokeObjectURLSpy).toHaveBeenCalled();
+
+    getSpy.mockRestore();
+    createObjectURLSpy.mockRestore();
+    revokeObjectURLSpy.mockRestore();
+  });
+
+  it("triggers authenticated apiClient download when Export CSV is clicked", async () => {
+    const user = userEvent.setup();
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue(mockExportData);
+
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValue({
+      data: "risk_scenario,baseline_eal\r\nRM-01,600000000\r\n",
+      headers: {},
+    });
+
+    const createObjectURLSpy = vi.spyOn(window.URL, "createObjectURL").mockReturnValue("blob:http://localhost/fake-uuid");
+    const revokeObjectURLSpy = vi.spyOn(window.URL, "revokeObjectURL").mockImplementation(() => {});
+
+    renderExecutiveReport("asm-board-1");
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Export CSV/i })).toBeInTheDocument();
+    });
+
+    const exportBtn = screen.getByRole("button", { name: /Export CSV/i });
+    await user.click(exportBtn);
+
+    expect(getSpy).toHaveBeenCalledWith("/api/assessments/asm-board-1/export", {
+      params: { format: "csv" },
+      responseType: "blob",
+    });
+    expect(createObjectURLSpy).toHaveBeenCalled();
+    expect(revokeObjectURLSpy).toHaveBeenCalled();
+
+    getSpy.mockRestore();
+    createObjectURLSpy.mockRestore();
+    revokeObjectURLSpy.mockRestore();
+  });
+
+  it("displays both exact monetary values and compact representations in Section A", async () => {
+    vi.mocked(assessmentsApi.fetchAssessment).mockResolvedValue({
+      id: "asm-board-1",
+      status: "approved",
+    });
+    vi.mocked(exportApi.fetchExecutiveExport).mockResolvedValue(mockExportData);
+
+    renderExecutiveReport("asm-board-1");
+
+    await waitFor(() => {
+      expect(screen.getByText("Baseline Risk Exposure")).toBeInTheDocument();
+    });
+
+    // Exact value with cents and compact value
+    expect(screen.getByText("₦1,200,000,000.00")).toBeInTheDocument();
+    expect(screen.getByText("₦1.20B")).toBeInTheDocument();
+
+    // Risk reduction
+    expect(screen.getByText("₦750,000,000.00")).toBeInTheDocument();
+    expect(screen.getByText("₦750.00M")).toBeInTheDocument();
+
+    // Annualised spend (appears in both Pillar 4 and Committed Actual Spend)
+    expect(screen.getAllByText("₦320,000,000.00").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("₦320.00M").length).toBeGreaterThanOrEqual(1);
   });
 });

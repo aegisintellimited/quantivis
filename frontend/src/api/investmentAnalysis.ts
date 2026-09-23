@@ -284,6 +284,29 @@ export function formatCurrency(
 }
 
 /**
+ * Formats a monetary value into a compact executive representation (e.g. ₦135.61B, ₦400.00M, ₦12.50K)
+ * while preserving negative notation. Never replaces exact values when used adjacent to them.
+ */
+export function formatCompactCurrency(
+  val: number | string | null | undefined,
+  currency: string = "NGN"
+): string {
+  const num = parseDecimal(val);
+  if (num === null) {
+    return "—";
+  }
+  const symbol = currency === "NGN" ? "₦" : `${currency} `;
+  const abs = Math.abs(num);
+  const sign = num < 0 ? "-" : "";
+  if (abs >= 1e12) return `${sign}${symbol}${(abs / 1e12).toFixed(2)}T`;
+  if (abs >= 1e9) return `${sign}${symbol}${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}${symbol}${(abs / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${sign}${symbol}${(abs / 1e3).toFixed(2)}K`;
+  return `${sign}${symbol}${abs.toFixed(2)}`;
+}
+
+
+/**
  * Formats a ratio figure, e.g. Cost Effectiveness ratio (2.5 -> "2.50x").
  * Returns '—' for null or non-finite values.
  */
