@@ -1,0 +1,98 @@
+name: Gateway configuration validation
+
+# Implements AEG-398: automated Caddy configuration validation.
+# Validates the shared gateway Caddyfile on every PR and push. Fails CI if:
+#   - the Caddyfile is invalid per the pinned Caddy version, or
+#   - any structural test for operator/admin restrictions fails.
+#
+# The Caddy version is pinned to the version running in the live deployment
+# (v2.11.4). Update this pin deliberately when upgrading the live deployment.
+
+on:
+  pull_request:
+  push:
+    branches: [master, "feat/**"]
+
+permissions:
+  contents: read
+
+env:
+  CADDY_VERSION: "2.11.4"
+
+jobs:
+  caddy-config-validation:
+    name: Caddy config validation (v${{ env.CADDY_VERSION }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Pull pinned Caddy image
+        run: docker pull caddy:${{ env.CADDY_VERSION }}
+
+      - name: Validate shared gateway Caddyfile
+        # `caddy validate` reads the Caddyfile, parses and adapts it, and exits
+        # non-zero on any error. It does not start a server.
+        run: |
+          docker run --rm \
+            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:${{ env.CADDY_VERSION }} \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+        # Note: `caddy validate` does not resolve upstream hostnames or network
+        # attachments; it validates the configuration syntax and adapter output.
+        # Runtime reachability is tested separately in the acceptance suite.
+
+      - name: Set up Python for structural tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run gateway structural tests
+        # These tests check handler ordering, matcher type, and restriction
+        # position — not just that a line is present. A removed or reordered
+        # operator restriction will fail at least one test here.
+        run: python3 tests/test_gateway_config.py -v
+
+      - name: Run Docker Compose config validation
+        # Ensures the compose file remains syntactically valid and the network
+        # declarations are well-formed after any change.
+        run: docker compose config --quiet
+
+  # -----------------------------------------------------------------------
+  # Deliberate-failure smoke test (runs only on pull_request).
+  # We inject a known-bad Caddyfile and assert the validator rejects it.
+  # This proves the validation step is actually checking the config and not
+  # silently passing on all inputs.
+  # -----------------------------------------------------------------------
+  caddy-invalid-config-smoke-test:
+    name: Deliberate invalid-config smoke test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Pull pinned Caddy image
+        run: docker pull caddy:${{ env.CADDY_VERSION }}
+
+      - name: Inject deliberately invalid Caddyfile
+        run: |
+          cat > /tmp/bad-caddyfile.txt << 'EOF'
+          play.baitcheck.io {
+            unknown_directive_that_does_not_exist
+          }
+          EOF
+
+      - name: Expect Caddy to reject the invalid config
+        run: |
+          if docker run --rm \
+            -v "/tmp/bad-caddyfile.txt:/etc/caddy/Caddyfile:ro" \
+            caddy:${{ env.CADDY_VERSION }} \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>/dev/null; then
+            echo "ERROR: caddy validate accepted an invalid config — the validation step is not working"
+            exit 1
+          else
+            echo "PASS: caddy validate correctly rejected the invalid config"
+          fi
