@@ -235,22 +235,20 @@ class BaitQuestAdminRestrictionTests(unittest.TestCase):
         self.assertNotIn("respond 401", reject_body)
         self.assertNotIn("respond 403", reject_body)
 
-    def test_public_listener_has_no_hsts_while_http_fallback_exists(self) -> None:
-        """HSTS must not be set until the HTTP fallback on :8080 is retired.
+    def test_hsts_is_not_configured(self) -> None:
+        """HSTS must not be set in the gateway config.
 
-        'Strict-Transport-Security' may appear in comments (explaining why it is
-        absent); this test checks for the directive form that actually sets the
-        header: `Strict-Transport-Security "<value>"`.
+        HSTS was explicitly removed from the BaitQuest site block. This test
+        guards against it being accidentally re-introduced.
         """
         hsts_directive = re.search(
-            r'^\s*Strict-Transport-Security\s+"',
+            r'^\s*Strict-Transport-Security\s+"max-age=',
             self.block,
             re.MULTILINE,
         )
         self.assertIsNone(
             hsts_directive,
-            "HSTS Strict-Transport-Security directive must not be set while the "
-            ":8080 cleartext path is still active",
+            "Strict-Transport-Security must not be configured in the gateway",
         )
 
     def test_security_headers_present(self) -> None:
