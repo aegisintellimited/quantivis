@@ -1,3 +1,16 @@
+# ==============================================================================
+# AegisIntel Product Lab — shared public gateway
+# ==============================================================================
+# One Caddy instance owns ports 80 and 443 and routes by hostname. Each product
+# keeps its own runtime, database, credentials, volumes and release cadence;
+# only ingress is shared. Additional products are added as further site blocks.
+#
+# Upstreams are addressed by container name on the product's own Docker network,
+# so no application port is published on the host.
+# ==============================================================================
+
+# ------------------------------------------------------------------ Quantivis --
+# Unchanged from the pre-gateway configuration.
 quantivis.aegisintel.ca {
 	handle /api/* {
 		reverse_proxy backend:8000
@@ -5,4 +18,81 @@ quantivis.aegisintel.ca {
 	handle {
 		reverse_proxy frontend:80
 	}
+}
+
+# ------------------------------------------------------------------ BaitQuest --
+play.baitcheck.io {
+	encode gzip zstd
+
+	# -- Administrative access ------------------------------------------------
+	# Operator and admin endpoints are served only to explicitly trusted source
+	# addresses, over HTTPS, and still require the application's bearer token:
+	# the gateway restriction is an additional layer, not a replacement.
+	#
+	# `remote_ip` is the TCP peer address. It is NOT derived from X-Forwarded-For
+	# or any other request header, so it cannot be spoofed by a client, and the
+	# control does not depend on the user-supplied Host header.
+	#
+	# The default allow-list is "originated on this host": loopback, this host's
+	# own public address, and the Docker bridge gateways. Administrators reach it
+	# by connecting to the server first (SSH), then requesting over HTTPS.
+	# Office or VPN ranges are added to this one list when required.
+	@admin_trusted {
+		path /api/operator* /api/admin*
+		remote_ip 127.0.0.1/32 ::1/128 213.111.130.14/32 172.17.0.1/32 172.18.0.1/32 172.19.0.1/32
+	}
+	handle @admin_trusted {
+		reverse_proxy baitquest-runtime:8000 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Any other source requesting those paths gets the same answer the public
+	# cleartext listener gives: 404, which does not confirm the routes exist.
+	@admin_paths path /api/operator* /api/admin*
+	handle @admin_paths {
+		respond 404
+	}
+
+	# -- Public application ---------------------------------------------------
+	header {
+		# Strict-Transport-Security is deliberately NOT set while the HTTP
+		# fallback on :8080 is still a documented access path. HSTS is
+		# host-scoped, not port-scoped, so a policy here would make browsers
+		# rewrite http://play.baitcheck.io:8080 to https://...:8080, where
+		# nothing listens. Enable it once :8080 is retired.
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self';"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+
+	handle {
+		reverse_proxy baitquest-runtime:8000 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# ------------------------------------------------------- unmatched hostnames --
+# Any HTTPS request whose Host header matches no site above. Without this Caddy
+# answers an empty HTTP 200, which discloses a live server and would mask a
+# misrouted hostname during future gateway changes. A named site always wins
+# over this port-only fallback, so existing routes are unaffected.
+#
+# Scoped to :443 deliberately. Port 80 is left entirely to Caddy's automatic
+# HTTP-to-HTTPS redirect logic for the named sites, which must not be displaced.
+https://:443 {
+	tls internal
+	header -Server
+	respond 404
 }
