@@ -81,24 +81,20 @@ cp "$BACKUP/docker-compose.yml.before" /home/oluleke/aeg8-portal/docker-compose.
 
 ## HSTS policy
 
-HSTS (`Strict-Transport-Security`) is **not yet set** in the BaitQuest
-site block. The legacy HTTP path on port 8080 is still active; HSTS is
-host-scoped (not port-scoped) and would cause browsers to rewrite
-`http://play.baitcheck.io:8080` to `https://...:8080`, where nothing
-listens.
+`Strict-Transport-Security` is **not configured** in the BaitQuest site
+block. HTTPS is enforced by Caddy's automatic HTTP→HTTPS redirect; no
+browser-side pin is in effect.
 
-**Enablement steps (after port 8080 is retired):**
+**History:** HSTS was briefly active with `max-age=300` on 2026-10-30
+following the port-8080 retirement and was removed the same day. Because
+the policy window was five minutes, any cached browser pin will have
+expired naturally.
 
-1. Remove the HSTS comment from the `play.baitcheck.io` site block.
-2. Add `Strict-Transport-Security "max-age=300"` (5 minutes) initially.
-3. After one week of healthy operation, increase to `max-age=604800` (1 week).
-4. After one month, increase to `max-age=31536000` (1 year).
-5. Do not add `includeSubDomains` or `preload` without a separate review.
-
-**Rollback warning:** A cached HSTS policy cannot be undone server-side.
-Users who visited during the policy window will have HTTPS enforced in
-their browser until the `max-age` expires. For this reason, start with a
-short `max-age` and do not rush the increase.
+**If HSTS is to be re-enabled in future**, start with `max-age=300` and
+ramp gradually (1 week → 1 month → 1 year). Do not add `includeSubDomains`
+or `preload` without a separate review. Note: a cached HSTS policy cannot
+be undone server-side — users who visit during the active window will have
+HTTPS enforced in their browser until `max-age` expires.
 
 ## Administrative access to BaitQuest
 
