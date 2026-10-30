@@ -59,6 +59,19 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    # Shared public gateway for the AegisIntel Product Lab. `default` must stay
+    # listed: naming any network here replaces the implicit default, and dropping
+    # it would detach the gateway from backend and frontend. `baitquest-net` lets
+    # the gateway reach baitquest-runtime without publishing an application port.
+    networks:
+      - default
+      - baitquest-net
+
+networks:
+  # Owned and created by the BaitQuest deployment; referenced, never managed here.
+  baitquest-net:
+    external: true
+    name: baitquest-net
 
 volumes:
   aeg8_pgdata:
