@@ -57,11 +57,13 @@ play.baitcheck.io {
 
 	# -- Public application ---------------------------------------------------
 	header {
-		# Strict-Transport-Security is deliberately NOT set while the HTTP
-		# fallback on :8080 is still a documented access path. HSTS is
-		# host-scoped, not port-scoped, so a policy here would make browsers
-		# rewrite http://play.baitcheck.io:8080 to https://...:8080, where
-		# nothing listens. Enable it once :8080 is retired.
+		# HSTS is now enabled. The HTTP fallback on :8080 was retired on
+		# 2026-10-30 when ingress moved to this shared gateway.
+		# Current max-age: 300s (5 min) — increase gradually:
+		#   After 1 week stable: 604800  (1 week)
+		#   After 1 month stable: 31536000 (1 year)
+		# Do not add includeSubDomains or preload without a separate review.
+		Strict-Transport-Security "max-age=300"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
